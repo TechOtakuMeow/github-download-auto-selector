@@ -120,7 +120,7 @@ if ($Portable -or $Bundle -or $Unix) {
     }
 } else {
     # 技能包：不带 install_schedule.py —— 它直接调 schtasks / crontab 改系统状态，
-    # 逐文件扫描会判成高危行为（前一版送审因此被拒）。定时改由助手用系统命令建。
+    # 逐文件扫描会判成高危行为，所以定时脚本不进技能包。定时改由助手用系统命令建。
     Copy-Item (Join-Path $SkillDir 'scripts/speedtest.py') (Join-Path $stage 'scripts/speedtest.py') -Force
 }
 
