@@ -1,0 +1,30 @@
+# 项目内部，不进仓库
+memory/
+archive/
+dist/
+_skillhub_meta.json
+
+# 本地结果服务的 token，只对本机有意义
+.serve-token
+.serve-url.txt
+.serve.pid
+serve.log
+
+# 本机测速记录，不随仓库走
+speedtest-result.json
+speedtest-result.json.bak
+
+# 打包用的缓存（嵌入式 Python 等，十几 MB，不进仓库）
+tools/cache/
+
+# Python 字节码
+__pycache__/
+*.pyc
+
+# 临时与本地产物
+.speedtest-tmp/
+*.log
+*.tmp
+
+# 我们自己的用户池：含未过审节点，不进仓库
+node-pool.user.json

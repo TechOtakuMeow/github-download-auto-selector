@@ -1,0 +1,304 @@
+{
+    "schema_version":  3,
+    "description":  "GitHub 加速节点池（内置池）。公开、过得了安全审核的公益节点，只做存储。加速 URL = base + 完整原始 URL。不含速度结论，运行时不会被改写。",
+    "source":  "公开公益 gh-proxy 节点汇总 + 各榜单/社区补充",
+    "created":  "2026-07-06",
+    "updated":  "2026-12-07",
+    "nodes":  [
+                  {
+                      "name":  "api.gitproxy.dev",
+                      "base":  "https://api.gitproxy.dev/"
+                  },
+                  {
+                      "name":  "cdn.crashmc.com",
+                      "base":  "https://cdn.crashmc.com/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "cfgh.ikgy.top",
+                      "base":  "https://cfgh.ikgy.top/"
+                  },
+                  {
+                      "name":  "cors.isteed.cc",
+                      "base":  "https://cors.isteed.cc/",
+                      "style":  "custom",
+                      "note":  "无协议头形式 https://cors.isteed.cc/github.com/..."
+                  },
+                  {
+                      "name":  "down.npee.cn",
+                      "base":  "https://down.npee.cn/",
+                      "style":  "custom",
+                      "note":  "查询参数形式 /?https://github.com/..."
+                  },
+                  {
+                      "name":  "fastgit.cc",
+                      "base":  "https://fastgit.cc/"
+                  },
+                  {
+                      "name":  "free.cn.eu.org",
+                      "base":  "https://free.cn.eu.org/"
+                  },
+                  {
+                      "name":  "getgit.love8yun.eu.org",
+                      "base":  "https://getgit.love8yun.eu.org/"
+                  },
+                  {
+                      "name":  "gg.z321.cc.cd",
+                      "base":  "https://gg.z321.cc.cd/"
+                  },
+                  {
+                      "name":  "ggg.clwap.dpdns.org",
+                      "base":  "https://ggg.clwap.dpdns.org/"
+                  },
+                  {
+                      "name":  "gh.07150721.xyz",
+                      "base":  "https://gh.07150721.xyz/"
+                  },
+                  {
+                      "name":  "gh.198962.xyz",
+                      "base":  "https://gh.198962.xyz/"
+                  },
+                  {
+                      "name":  "gh.996986.xyz",
+                      "base":  "https://gh.996986.xyz/"
+                  },
+                  {
+                      "name":  "gh.acmsz.top",
+                      "base":  "https://gh.acmsz.top/"
+                  },
+                  {
+                      "name":  "gh.chjina.com",
+                      "base":  "https://gh.chjina.com/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "gh.dpik.top",
+                      "base":  "https://gh.dpik.top/"
+                  },
+                  {
+                      "name":  "gh.h233.eu.org",
+                      "base":  "https://gh.h233.eu.org/",
+                      "region":  "US-CF",
+                      "note":  "来自 XIU2/UserScript 的公开清单（GPL-3.0），只取节点地址，未使用其代码"
+                  },
+                  {
+                      "name":  "gh.idayer.com",
+                      "base":  "https://gh.idayer.com/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "gh.inkchills.cn",
+                      "base":  "https://gh.inkchills.cn/"
+                  },
+                  {
+                      "name":  "gh.jasonzeng.dev",
+                      "base":  "https://gh.jasonzeng.dev/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "gh.monlor.com",
+                      "base":  "https://gh.monlor.com/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "gh.noki.icu",
+                      "base":  "https://gh.noki.icu/"
+                  },
+                  {
+                      "name":  "gh.nxnow.top",
+                      "base":  "https://gh.nxnow.top/"
+                  },
+                  {
+                      "name":  "gh.padao.fun",
+                      "base":  "https://gh.padao.fun/"
+                  },
+                  {
+                      "name":  "gh.qfmc0721.cc",
+                      "base":  "https://gh.qfmc0721.cc/"
+                  },
+                  {
+                      "name":  "gh.zwy.one",
+                      "base":  "https://gh.zwy.one/",
+                      "region":  "US-LA"
+                  },
+                  {
+                      "name":  "ghfast.top",
+                      "base":  "https://ghfast.top/",
+                      "region":  "Multi"
+                  },
+                  {
+                      "name":  "ghm.078465.xyz",
+                      "base":  "https://ghm.078465.xyz/"
+                  },
+                  {
+                      "name":  "ghp.keleyaa.com",
+                      "base":  "https://ghp.keleyaa.com/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "ghproxy.cxkpro.top",
+                      "base":  "https://ghproxy.cxkpro.top/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "ghproxy.homeboyc.cn",
+                      "base":  "https://ghproxy.homeboyc.cn/"
+                  },
+                  {
+                      "name":  "ghproxy.monkeyray.net",
+                      "base":  "https://ghproxy.monkeyray.net/",
+                      "region":  "US-LA"
+                  },
+                  {
+                      "name":  "ghproxy.xzhouqd.com",
+                      "base":  "https://ghproxy.xzhouqd.com/"
+                  },
+                  {
+                      "name":  "ghpxy.hwinzniej.top",
+                      "base":  "https://ghpxy.hwinzniej.top/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "git.669966.xyz",
+                      "base":  "https://git.669966.xyz/"
+                  },
+                  {
+                      "name":  "git.820828.xyz",
+                      "base":  "https://git.820828.xyz/"
+                  },
+                  {
+                      "name":  "git.951959483.xyz",
+                      "base":  "https://git.951959483.xyz/"
+                  },
+                  {
+                      "name":  "git.yylx.win",
+                      "base":  "https://git.yylx.win/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "github.788787.xyz",
+                      "base":  "https://github.788787.xyz/"
+                  },
+                  {
+                      "name":  "github.880824.xyz",
+                      "base":  "https://github.880824.xyz/"
+                  },
+                  {
+                      "name":  "github.akams.cn",
+                      "base":  "https://github.akams.cn/"
+                  },
+                  {
+                      "name":  "github.boki.moe",
+                      "base":  "https://github.boki.moe/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "github.boringhex.top",
+                      "base":  "https://github.boringhex.top/"
+                  },
+                  {
+                      "name":  "github.chenc.dev",
+                      "base":  "https://github.chenc.dev/"
+                  },
+                  {
+                      "name":  "github.cnxiaobai.com",
+                      "base":  "https://github.cnxiaobai.com/"
+                  },
+                  {
+                      "name":  "github.crdz.eu.org",
+                      "base":  "https://github.crdz.eu.org/"
+                  },
+                  {
+                      "name":  "github.ednovas.xyz",
+                      "base":  "https://github.ednovas.xyz/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "github.geekery.cn",
+                      "base":  "https://github.geekery.cn/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "github.ihnic.com",
+                      "base":  "https://github.ihnic.com/"
+                  },
+                  {
+                      "name":  "github.ikgy.top",
+                      "base":  "https://github.ikgy.top/"
+                  },
+                  {
+                      "name":  "github.mlmle.cn",
+                      "base":  "https://github.mlmle.cn/"
+                  },
+                  {
+                      "name":  "github.tbap.top",
+                      "base":  "https://github.tbap.top/"
+                  },
+                  {
+                      "name":  "github.tbedu.top",
+                      "base":  "https://github.tbedu.top/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "github.tianrld.top",
+                      "base":  "https://github.tianrld.top/"
+                  },
+                  {
+                      "name":  "github.zzrbk.xyz",
+                      "base":  "https://github.zzrbk.xyz/"
+                  },
+                  {
+                      "name":  "github-proxy.lixxing.top",
+                      "base":  "https://github-proxy.lixxing.top/"
+                  },
+                  {
+                      "name":  "gitproxy.mrhjx.cn",
+                      "base":  "https://gitproxy.mrhjx.cn/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "gp.871201.xyz",
+                      "base":  "https://gp.871201.xyz/"
+                  },
+                  {
+                      "name":  "hydra.javad.dev",
+                      "base":  "https://hydra.javad.dev/"
+                  },
+                  {
+                      "name":  "mirror.houlang.cloud",
+                      "base":  "https://mirror.houlang.cloud/"
+                  },
+                  {
+                      "name":  "moeyy.cn",
+                      "base":  "https://moeyy.cn/gh-proxy/",
+                      "style":  "custom",
+                      "note":  "功能全（含 API/Clone/Release），但路径非标准拼接"
+                  },
+                  {
+                      "name":  "proxy.baguoyuyan.com",
+                      "base":  "https://proxy.baguoyuyan.com/"
+                  },
+                  {
+                      "name":  "rapidgit.jjda.de5.net",
+                      "base":  "https://rapidgit.jjda.de5.net/",
+                      "region":  "US-CF"
+                  },
+                  {
+                      "name":  "raw.ihtw.moe",
+                      "base":  "https://raw.ihtw.moe/",
+                      "style":  "custom",
+                      "note":  "仅 raw，且无协议头"
+                  },
+                  {
+                      "name":  "wget.la",
+                      "base":  "https://wget.la/",
+                      "region":  "Multi"
+                  },
+                  {
+                      "name":  "xget.xi-xu.me",
+                      "base":  "https://xget.xi-xu.me/",
+                      "style":  "custom",
+                      "note":  "走 /gh/{owner}/{repo} 专用路径"
+                  }
+              ]
+}
