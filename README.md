@@ -4,7 +4,7 @@ GitHub 直连卡住时，让你的 AI 助手自己测速、自己换节点，把
 
 > A skill that falls back to public GitHub mirrors when the direct connection stalls, picking a node with its own speed test.
 
-<sub>v1.0.0 · [更新日志](https://github.com/TechOtakuMeow/github-download-auto-selector/releases) · [快速上手](QUICKSTART.md)</sub>
+<sub>[更新日志](https://github.com/TechOtakuMeow/github-download-auto-selector/releases) · [三步装好](#-三步)</sub>
 
 ## 🚦 什么时候该用
 
@@ -37,10 +37,10 @@ GitHub 直连卡住时，让你的 AI 助手自己测速、自己换节点，把
 
 | 你是 | 下哪个 | 怎么开始 |
 | --- | --- | --- |
-| 有 AI 助手（WorkBuddy 等） | `-skill-1.0.0.zip` | 装进 skills 目录，之后跟助手说「这个下不动，用加速节点拉」 |
-| 只想在浏览器里下，机器上有 Python | `-windows-x64-lite.zip` | 双击 `2-测速.bat`，再装浏览器脚本 |
+| 有 AI 助手（WorkBuddy 等） | `-skill-<版本>.zip` | 装进 skills 目录，之后跟助手说「这个下不动，用加速节点拉」 |
+| 只想在浏览器里下，机器上有 Python | `-windows-x64-lite.zip` | 双击 `1-测速.bat`，再装浏览器脚本 |
 | 只想在浏览器里下，机器上没 Python | `-windows-x64-full.zip` | 同上，包里自带解释器，解压约 25 MB |
-| 用 Linux 或 macOS | `-unix.tar.gz` | 解压后 `./1-先自检.sh`、`./2-测速.sh`，需要 python3.8+ |
+| 用 Linux 或 macOS | `-unix.tar.gz` | 解压后 `./1-测速.sh`，需要 python3.8+ |
 
 `.bat` / `.sh` 会自己挑解释器：先看包内有没有自带，再找系统里的。
 
@@ -67,7 +67,7 @@ GitHub 直连卡住时，让你的 AI 助手自己测速、自己换节点，把
 python3 scripts/speedtest.py        # Windows 把 python3 换成 python
 ```
 
-只用标准库，不需要 pip 装任何东西。不确定环境行不行，双击 `1-先自检.bat`（或 `./1-先自检.sh`），它验六件事：运行环境、文件齐全、节点池、直连、测速素材、随机三个节点连通性，每条失败都跟着下一步建议。
+只用标准库，不需要 pip 装任何东西。没有 Python 的话，`1-测速.bat` / `.sh` 自己会提示怎么装——它只会挑解释器，装不上就直说，不会装作跑起来了。
 
 **3. 用。** 直接说目标：
 
@@ -77,41 +77,58 @@ python3 scripts/speedtest.py        # Windows 把 python3 换成 python
 
 **全量跑，不抽样。** 只测一部分，排出来的顺序只对那部分成立——那还不如不测。
 
-开跑前先算流量账、要求确认一次。跑起来有两道自我修正：一旦有 5 个节点正常下完，阈值立刻抬到第 5 名的速度，后面开测的节点 5 秒内低于它就放弃；超时按「文件大小 ÷ 阈值」算，不会把合格节点误判成超时。
+开跑前先算流量账、要求确认一次——**点开不等于开跑**，直接回车就取消，一个字节都不下。没有可交互终端时也是直接退出。跑起来有两道自我修正：一旦有 5 个节点正常下完，阈值立刻抬到第 5 名的速度，后面开测的节点 5 秒内低于它就放弃；超时按「文件大小 ÷ 阈值」算，不会把合格节点误判成超时。
 
-| 场景 | 命令 | 流量上限 |
+| 场景 | 命令 | 理论最多 |
 | --- | --- | --- |
 | 全部节点、单轮（默认） | `python3 scripts/speedtest.py` | ~800 MB |
 | 全部节点、两轮 | `--rounds 2` | ~1.6 GB |
+| 两轮取最高值 | `--rounds 2 --round-mode max` | ~1.6 GB |
+| 两轮取最低值（保守） | `--rounds 2 --round-mode min` | ~1.6 GB |
 | 先下 4 MB 试试 | `--sample-mb 4` | ~310 MB |
 | 这轮测得不好 | `--rollback` | — |
 
-并发 8 时通常 3–5 分钟。实际流量常低于上限——够快的节点排够了，后面的会被提前截断。
+并发 8 时通常 3–5 分钟。**这些数字是「每个节点都下满」的极端值**：连不上的根本不下载，慢的提前截断，实际会比这个数小不少。762 MB 不等于真的要下 762 MB。
 
-**参数都在 `config.ini`，每项带注释**：轮数、并发、速度阈值、观察窗、卡住判定、T1 基准名次与百分比、T4 下限、素材地址。改完重跑即生效，不用碰代码。优先级 **命令行 > `config.ini` > 内置默认**。
+`--rollback` 是撤销上一次测速：把 `speedtest-result.json.bak` 还原成正式结果。在测速目录里执行 `python3 scripts/speedtest.py --rollback`（Windows 用 `python`），不确定就重测一次。
+
+**参数都在 `config.ini`，每项带注释**：轮数与取值方式、放弃轮次、并发、速度阈值、观察窗、卡住判定、探测次数与失败阈值、T1 基准名次与百分比、T4 下限、素材地址。改完重跑即生效，不用碰代码。优先级 **命令行 > `config.ini` > 内置默认**。
 
 > 为什么默认 150 KB/s：100 几乎不砍，慢节点白跑几十秒；150 能砍掉明显没戏的，又不误伤刚好过线的；240 最准但边缘节点容易误判；300 以上会误杀——高速节点的慢启动阶段也会被掐断。
 
 ### 两步筛
 
-1. **连通性探测**：只拉 1 个字节（Range 请求），8 秒超时。返回非 200/206 直接出局，一个字节也不多下。
-2. **正式下载**：下完整测试文件；过了观察窗还低于阈值就掐断；链路上 6 秒没有新数据判卡住。
+1. **连通性探测**：Range 请求只拉 1 个字节，8 秒超时。默认探两次、失败一次就判连不上（`probe_times=2`、`probe_fail=1`），两次都通才算活着；想给偶发抖动留机会，把 `probe_fail` 也设成 2。
+2. **正式下载**：下完整测试文件；过了观察窗还低于阈值就掐断；链路上 6 秒没有新数据判卡住。多轮时，失败或过慢累计到 `give_up_after` 轮就不再测它（默认 1，第一轮不行就不跑第二轮），已经跑出来的速度照样参与分级。
 
 ```
-阶段 1/2  连通性探测：66 个节点，每个只拉 1 个字节
+本次参数（想改就编辑 config.ini，命令行参数优先）
+  轮次      1 轮，取平均值
+  并发      8 个节点同时测
+  节点      66 个（内置池 + 用户池）
+  测试文件  xxx.zip  每个节点下完整文件 10.6 MB
+  探测      每个节点最多探 2 次，累计失败 2 次算连不上
+  掐断线    低于 150 KB/s 提前放弃；凑够 5 个正常节点后抬到当前第 5 名
+  分级线    第 1 名速度的 50% 以上算 T1，高于 150 KB/s 算 T2
+  理论流量  约 700 MB（66 个节点 × 10.6 MB × 1 轮）
+            这是每个节点都下满的极端值：连不上的根本不下载，慢的提前掐断。
+
+阶段 1/2  连通性探测：66 个节点，每个最多探 2 次，每次只拉 1 个字节
 [################] 66/66 21秒
 
-阶段 2/2  测速：48 个节点 × 1 轮，每节点最多下 10.6 MB，流量上限约 509 MB
+阶段 2/2  测速：48 个节点 × 1 轮，每节点最多下 10.6 MB，理论最多约 509 MB
 [####------------] 11/48 12秒  gh-proxy.org  OK 459 KB/s
 ```
+
+跑完会给出四档说明、本次实际下载量，以及和上次最好节点的速度对比。
 
 ### 跑完得到什么
 
 | 产物 | 装的是 | 谁读它 |
 | --- | --- | --- |
-| `speedtest-result.json` | `topKbps`、`thresholdKbps`、`startedAt`、`durationSec`、`summary` 四档计数、`nodes`（每条带 `tier` / `kbps` / `ttfb` / `error`） | 助手选节点、浏览器脚本导入，都读它 |
+| `speedtest-result.json` | `version`（测速时的项目版本）、`topKbps`、`thresholdKbps`、`startedAt`、`durationSec`、`summary` 四档计数、`nodes`（每条带 `tier` / `kbps` / `ttfb` / `error`） | 助手选节点、浏览器脚本导入，都读它 |
 
-**池子只存候选，结果单独一个文件。** `node-pool.json` 里只有 `name` / `base`（可选 `region`、`style`、`note`），测速不写它——不然下次测速前就分不清哪条数据是新的。每次写结果前，上一份存成 `.bak`，只留一份。
+**池子只存候选，结果单独一个文件。** `node-pool.json` 里只有 `base`（可选 `region`、`style`、`note`）——显示名由 `base` 去掉协议和结尾斜杠得来，不另存一份。测速不写它——不然下次测速前就分不清哪条数据是新的。每次写结果前，上一份存成 `.bak`，只留一份。
 
 | 档 | 判定 |
 | --- | --- |
@@ -137,7 +154,7 @@ python3 scripts/speedtest.py        # Windows 把 python3 换成 python
 <details>
 <summary>⚙️ 定时测速（可选）</summary>
 
-节点会死，测一次放着迟早失效。Windows 与 Linux / macOS 各用系统自带调度器，`3-定时测速.bat` / `.sh` 自己认平台，双击后问你「隔几天」「几点」，打一遍计划再确认才写系统。
+节点会死，测一次放着迟早失效。Windows 与 Linux / macOS 各用系统自带调度器，`2-定时测速.bat` / `.sh` 自己认平台，双击后问你「隔几天」「几点」，打一遍计划再确认才写系统。
 
 **不带 `--yes` 不会动系统**，只把时间、范围和流量打印出来。改你的机器这件事，应该你自己点头。任务名 `GitHubDownloadSelector-Speedtest`。
 
@@ -157,9 +174,9 @@ python3 scripts/speedtest.py        # Windows 把 python3 换成 python
 1. 装 Tampermonkey，把 `github-enhance.user.js` 拖进浏览器确认安装。
 2. 跑一次测速，得到 `speedtest-result.json`。
 3. GitHub 任意页面 → 油猴菜单 → 「📥 导入测速结果」→ 选文件（也可以把内容粘进去）。
-4. 菜单里「ℹ️ 当前数据」看上次测速是几天前。
+4. 菜单里「ℹ️ 当前数据」看上次测速是多久前。
 
-数据不强制过期：旧了就在按钮旁标「N 天前」（3 天转黄、7 天转红），下载不动了自己重测，比脚本替你判断可靠。只挂两个位置——Release 资产链接、Blob 页面的 Raw 按钮。
+数据不强制过期：旧了就在按钮旁标出时间（3 天转黄、7 天转红），下载不动了自己重测，比脚本替你判断可靠。挂五个位置——Release 资产行（含 Source code 的 zip / tar.gz）、Blob 页的 Raw 按钮、Code 面板里的 Download ZIP 和 Git Clone、文件列表里的单文件下载（鼠标移上去才出现云图标）。每一项都能在油猴菜单里单独关掉。
 
 </details>
 
@@ -167,10 +184,10 @@ python3 scripts/speedtest.py        # Windows 把 python3 换成 python
 <summary>🔄 自动同步（省掉每次手动导入）</summary>
 
 ```
-双击 4-本地服务.bat        # 端口回车用 8899，再选 1 前台 / 2 后台
+双击 3-本地服务.bat        # 端口回车用 8899，再选 1 前台 / 2 后台
 ```
 
-**前台**占一个窗口，关掉就停；**后台**用 `pythonw` 跑，完全无窗口，地址打印一次并存进 `.serve-url.txt`，要停就 `5-停止服务.bat`（Unix 是 `./4-本地服务.sh --background` 与 `./5-停止服务.sh`）。
+**前台**占一个窗口，关掉就停；**后台**用 `pythonw` 跑，完全无窗口，地址打印一次并存进 `.serve-url.txt`，要停就 `4-停止服务.bat`（Unix 是 `./3-本地服务.sh --background` 与 `./4-停止服务.sh`）。
 
 打出的那行填进油猴菜单「🔗 本机结果地址」，之后每次打开 GitHub 拉一次，**服务端比本地新才覆盖**，拉不到就静默跳过。
 
@@ -194,16 +211,16 @@ github-download-auto-selector/
 ├── SKILL.md                    # 决策规则：何时加速、红线、URL 公式、校验、降级
 ├── LICENSE.md                  # GPL-3.0 全文
 ├── config.ini                  # 测速参数，每项带注释
-├── node-pool.json              # 候选节点清单：name/base，可选 region/style/note
+├── node-pool.json              # 候选节点清单：base，可选 region/style/note
 └── scripts/
     └── speedtest.py            # 测速，结果写进 speedtest-result.json
 ```
 
-**发行包里多这些**：`README.md`、`QUICKSTART.md`、`0-使用说明.txt`、序号入口、`doctor.py`（自检）、`install_schedule.py`（定时）、`serve_result.py`（本地结果服务）、`userscript/github-enhance.user.js`，Windows `-full` 版还有内置 `python\`。
+**人用包里多这些**：`0-使用说明.txt`、序号入口（`.bat` / `.sh`）、`install_schedule.py`（定时）、`serve_result.py`（本地结果服务）、`userscript/github-enhance.user.js`，Windows `-full` 版还有内置 `python\`。
 
-这些为什么不进技能包：浏览器脚本过不了安全扫描（注入页面、读写本地存储、发通知）；自检和定时只有人手动操作时才用得上，助手自己就能跑测速、自己建定时任务。**空的用户池也不随包**——不需要就不该有那个文件。
+这些为什么不进技能包：浏览器脚本过不了安全扫描（注入页面、读写本地存储、发通知）；定时和本地服务只有人手动操作时才用得上，助手自己就能跑测速、自己建定时任务。**空的用户池也不随包**——不需要就不该有那个文件。
 
-**仓库里还多这些，不随包**：`references/`（全量源数据、命中名单）、`tools/`（打包、生成节点池、构建浏览器脚本、VT 扫描）、`userscript/`、`docs/`。分界只有一条：**发行包只带 `scripts/`**。
+**仓库里还多这些，不随包**：`tools/`（打包、发布对账、VT 扫描）、`userscript/`、`docs/`。分界只有一条：**发行包只带 `scripts/`**。
 
 **为什么不发速度数据。** 节点快慢取决于每个人自己的网络、运营商和时段，同一天不同时段能差几倍。带上我们的结论，等于把「某天下午某条线路」当通用推荐。所以发行版的 `node-pool.json` 只留事实字段，速度你自己测。
 
@@ -225,9 +242,11 @@ github-download-auto-selector/
 
 **Windows 提示 `python` 不是内部或外部命令？** 没装或不在 PATH。`winget install Python.Python.3.12`，装完重开终端；或者用 `-full` 包。
 
-**测出来全是 `FAIL` / `连不上`？** 先跑 `doctor` 看直连通不通。直连不通、节点也不通，问题在你这边的网络。
+**测出来全是 `FAIL` / `连不上`？** 先确认直连 GitHub 通不通（浏览器能不能打开）。直连不通、节点也不通，问题在你这边的网络。
 
 **测出来全是 `SLOW`？** 阈值对这段网络偏高。`--speed-limit 60` 放宽一次，或换个时间段再测。
+
+**测速跑一半像卡住了？** 正常，单个节点不吐数据时 45 秒超时会跳过它。嫌慢就 `--concurrency 8` 或 `--speed-limit 60`。
 
 **为什么节点没有速度数字？** 故意的。发行包只带候选清单，速度必须你自己测。
 
@@ -237,6 +256,7 @@ github-download-auto-selector/
 - 测速结论只对这台机器、这个网络、这个时段有效，换环境要重测。
 - 阈值设太高会误杀：速率窗口包含 TCP 慢启动，起步慢的好节点会被判 `slow`。
 - 测速素材挂在本仓库的 release 上，那个 release 删了测速就跑不起来（改 `config.ini` 的 `[素材]` 段）。
+- Windows 包的控制台提示是中文，依赖 GBK（cp936）代码页；非中文区域的 Windows 会显示成乱码。
 
 <details>
 <summary>🔧 维护（改池子、打包、编码）</summary>
@@ -248,11 +268,11 @@ github-download-auto-selector/
   | `node-pool.json` | 内置池，只放过审的节点 | 是 |
   | `node-pool.user.json` | 用户池，自己加的节点，默认不存在 | 否 |
 
-- **加节点**：写 `node-pool.user.json`（最少只要 `name` 和 `base`，`base` 是「代理站根地址 + 结尾斜杠」）。内置池由维护者从 `references/node-pool-full.json` 跑 `tools/build-pool.ps1` 生成，**别手改 `node-pool.json`**。
+- **加节点**：直接改 `node-pool.json`（内置池，随包）或 `node-pool.user.json`（自己用，不进包），一条只写 `base`（代理站根地址 + 结尾斜杠），显示名自动从地址推出来。没有生成脚本，测速跑的就是这两个文件的并集，中间不生成第三个文件。
 - **池子只存候选**：不写 `last_*`、不写速度。测出来 `fail` 也留在池子里——今天不通的节点，换个网络可能就通了。
-- **被情报命中的域名不进池**：名单在 `references/flagged-nodes.md`，加一行再跑 `build-pool` 就会被移到用户池。
+- **被情报命中的域名不进内置池**：名单和判定理由记在 `docs/blocked-nodes.md`，这类节点只放 `node-pool.user.json`，不随包分发。
 - **打包一律走 `tools/pack.ps1`**：它把内置池换成剥掉运行期字段的发行版，再检查被标记域名 0 命中、无 `last_*` 字段、无空用户池、无调度命令字面量、py 不带 BOM，任一项不过直接中止。
-- **编码**：`.py` UTF-8 无 BOM、LF；`.bat` 必须 CRLF 且纯 ASCII；`.sh` LF 且保住执行位。
+- **编码**：`.py` UTF-8 无 BOM、LF；`.bat` 必须 CRLF + GBK（cp936），不带 BOM，也不要写 `chcp`——换了代码页，它后面的中文会被 cmd 读串行；`.sh` LF 且保住执行位。
 
 目录约定（工作目录，不是仓库）：
 

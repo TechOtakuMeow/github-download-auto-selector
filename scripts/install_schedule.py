@@ -14,6 +14,7 @@
 不带 --yes 永远只打印。改用户机器的事，应该用户自己点头。
 """
 import argparse
+import io
 import os
 import shutil
 import subprocess
@@ -171,7 +172,17 @@ def main():
         raise SystemExit("--time 格式是 HH:MM，收到的是 %r" % a.time)
 
     root = os.path.abspath(a.skill_dir)
-    est = a.max_nodes * 11 * a.rounds
+    # --max-nodes 0 是「不限」，估流量时按池子里的实际条数算，别写成 0 个节点
+    pool_n = 0
+    try:
+        import json
+        with io.open(os.path.join(root, "node-pool.json"), encoding="utf-8") as f:
+            pool_n = len(json.load(f).get("nodes") or [])
+    except Exception:                                          # noqa: BLE001
+        pool_n = 0
+    n_nodes = a.max_nodes if a.max_nodes > 0 else (pool_n or 66)
+    scope = ("前 %d 个节点" % a.max_nodes) if a.max_nodes > 0 else "全部节点"
+    est = n_nodes * 11 * a.rounds
 
     if a.every_days == 1:
         when = "每天 %02d:%02d" % (hour, minute)
@@ -183,7 +194,7 @@ def main():
     print()
     print("计划：%s 跑一次" % when)
     print("  脚本：%s" % os.path.join(root, "scripts", "speedtest.py"))
-    print("  范围：前 %d 个节点 × %d 轮，约 %d MB" % (a.max_nodes, a.rounds, est))
+    print("  范围：%s × %d 轮，约 %d MB" % (scope, a.rounds, est))
     print("  平台：%s" % ("Windows 计划任务（schtasks）" if IS_WIN else "crontab"))
     print()
 

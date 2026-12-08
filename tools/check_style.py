@@ -3,16 +3,16 @@
 # Copyright (C) 2026 TechOtakuMeow
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""按 references/house-style.md 检查 md 的结构与风格（不查语法，语法归 check_md.py）。
+"""检查 md 的结构与风格（不查语法，语法归 github-markdown 技能的 check_md.py）。
 
-    python check_style.py README.md docs/releases/v1.2.2.md
+    python check_style.py README.md docs/releases/v1.0.0.md
     python check_style.py --strict README.md     # 警告也算失败
 
 查这些：
-  1. H1 恰好一个
+  1. H1 恰好一个（发布说明例外，Release 页已有标题）
   2. 顶级标题（##）以 emoji 开头
   3. <details> 的 summary 后有空行、</details> 前有空行、summary 带 emoji
-  4. 发布说明（路径含 releases/）含 📥 下载 / 🆕 本次更新 / ⚠️ 已知限制
+  4. 发布说明必须有 📥 下载 这一节；🆕 / ⚠️ 两节缺了只提醒，不拦
   5. 相对链接与图片路径存在，图片 alt 不为空
   6. 连续三个以上空行
 
@@ -92,9 +92,12 @@ def check(path, is_release=None):
 
     if is_release:
         head = "\n".join(l for l, g in zip(lines, guarded) if not g)
-        for need in ("📥 下载", "🆕 本次更新", "⚠️ 已知限制"):
+        # 下载入口必须有；其余小节按内容来，缺了只提醒
+        if "📥 下载" not in head:
+            errors.append("发布说明缺小节：## 📥 下载")
+        for need in ("🆕 本次更新", "⚠️ 已知限制"):
             if need not in head:
-                errors.append("发布说明缺小节：## %s" % need)
+                warns.append("发布说明没有「## %s」，确认是有意省略" % need)
 
     base = os.path.dirname(os.path.abspath(path))
     for i, l in enumerate(lines):

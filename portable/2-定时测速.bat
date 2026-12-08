@@ -1,20 +1,20 @@
 @echo off
-rem Interactive schedule setup. Nothing is written to the system until you confirm at the end.
-rem Optional non-interactive form:  schedule.bat 3 04:30
+rem 交互式建计划任务。最后一步不回 y，就什么都不写进系统。
+rem 也可以跳过交互：<本文件> 3 04:30
 call "%~dp0_findpy.bat"
 if errorlevel 1 exit /b 1
 
 echo.
-echo  GitHub auto-accelerate - scheduled speed test
-echo  ============================================
-echo  Registers a Windows task that runs the speed test in the background.
-echo  Nothing is written until you answer y at the last question.
+echo  GitHub 自动挡加速器 - 定时测速
+echo  ==========================================
+echo  建一个 Windows 计划任务，在后台跑测速。
+echo  最后一个问题回 y 之前，什么都不写进系统。
 echo.
 
 set "DAYS=%~1"
 set "TM=%~2"
-if "%~1"=="" set /p DAYS=  Run every how many days? [1-30, default 7]:
-if "%~2"=="" set /p TM=  Start at what time? [HH:MM, default 03:00]:
+if "%~1"=="" set /p DAYS=  隔几天跑一次？[1-30，默认 7]:
+if "%~2"=="" set /p TM=  几点开始？[HH:MM，默认 03:00]:
 if not defined DAYS set "DAYS=7"
 if not defined TM set "TM=03:00"
 
@@ -26,18 +26,20 @@ if defined PYARGS (
 )
 if errorlevel 1 (
     echo.
-    echo  [!] That input was rejected. Nothing has been changed.
-    pause
+    echo  [X] 输入不合法，什么都没改。
+    echo  按任意键继续...
+    pause >nul
     exit /b 1
 )
 
 echo.
 set "OK="
-set /p OK=  Register it now? [y/N]:
+set /p OK=  现在就登记进去？[y/N]:
 if /i not "%OK:~0,1%"=="y" (
     echo.
-    echo  Cancelled. Nothing was changed.
-    pause
+    echo  已取消，什么都没改。
+    echo  按任意键继续...
+    pause >nul
     exit /b 0
 )
 
@@ -48,7 +50,8 @@ if defined PYARGS (
 )
 
 echo.
-echo  Done. To remove it later:
+echo  建好了。以后要撤掉：
 echo    schtasks /Delete /TN GitHubDownloadSelector-Speedtest /F
 echo.
-pause
+echo  按任意键继续...
+pause >nul

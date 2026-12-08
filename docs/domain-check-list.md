@@ -21,7 +21,7 @@
 - <https://tix.qq.com/search/single?keyword=gh-proxy.com>
 - <https://tix.qq.com/search/single?keyword=ghproxy.net>
 
-## 待查：发行池里的 69 个
+## 待查：内置池里的域名
 
 按域名排序。这里只关心「有没有命中」，跟快慢无关。
 
@@ -101,7 +101,7 @@
 
 | 域名 | 情报评分 | 处置 |
 | --- | --- | --- |
-| edgeone.gh-proxy.org | m=8 / s=2 | 已移出发行池，留在全量池 |
+| edgeone.gh-proxy.org | m=8 / s=2 | 只留用户池，不进内置池 |
 | cdn.gh-proxy.org | m=8 / s=1 | 同上 |
 | ghproxy.it | m=16 / s=2 | 同上 |
 | gh-proxy.org | m=8 / s=3 | 同上 |
@@ -112,11 +112,9 @@
 
 ## 查完怎么处理
 
-把命中的域名贴给 Alice，或者直接写进 `references/flagged-nodes.md` 的表格（照现有格式加一行），然后跑：
+把命中的域名贴给 Alice，或者直接补进 `docs/blocked-nodes.md` 的表格。
 
-    .\tools\build-pool.ps1
-
-发行池会自动把新命中的剔掉，全量池不动，那些节点自己照常能用。
+处置是手动的：从 `node-pool.json` 里删掉这一条，往 `node-pool.user.json` 里加一条。没有生成脚本，也不存在「全量池」这个中间文件。
 
 ## 纯域名清单（贴进批量工具用）
 

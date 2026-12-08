@@ -9,7 +9,7 @@
 | # | 做什么 | 命令 / 判据 |
 |---|---|---|
 | 1 | 改完自查，提交推送 | `git push origin main` |
-| 2 | 写发布说明 | `docs/releases/<tag>.md`，跑 `tools/check_md.py`（语法）+ `tools/check_style.py`（风格）。小节固定 `📥 下载` / `▶️ 运行方式` / `🆕 本次更新` / `⚠️ 已知限制` |
+| 2 | 写发布说明 | `docs/releases/<tag>.md`，跑 github-markdown 技能里的 `scripts/check_md.py`（语法）+ `tools/check_style.py`（风格）。小节固定 `📥 下载` / `▶️ 运行方式` / `🆕 本次更新` / `⚠️ 已知限制` |
 | 3 | 打技能包 | `tools\pack.ps1`，记下输出的 sha256 与字节数 |
 | 4 | **传 SkillHub** | `skillhub publish dist\<包名>.zip --version X.Y.Z --changelog "…"` |
 | 5 | **等审核** | `skillhub.cn/dashboard` → 我的 Skills → 查看原因。云鼎、科恩两家都过才算过 |

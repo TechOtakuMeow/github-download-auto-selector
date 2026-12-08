@@ -1,32 +1,35 @@
 @echo off
-rem Stop the background result server started by the local-service script (mode 2).
+rem 停掉 3-本地服务 后台模式起的服务。
 setlocal
 echo.
 
 set PIDFILE=%~dp0.serve.pid
 if not exist "%PIDFILE%" (
-    echo  No background server recorded. Nothing to stop.
+    echo  没有在跑的后台服务，不用停。
     echo.
-    pause
+    echo  按任意键继续...
+    pause >nul
     exit /b 0
 )
 
 set /p PID=<"%PIDFILE%"
 if "%PID%"=="" (
-    echo  PID file is empty, cleaning up.
+    echo  PID 文件是空的，顺手清掉。
     del "%PIDFILE%" >nul 2>nul
-    pause
+    echo  按任意键继续...
+    pause >nul
     exit /b 1
 )
 
 taskkill /PID %PID% /F >nul 2>nul
 if errorlevel 1 (
-    echo  PID %PID% is not running any more. Cleaning up.
+    echo  PID %PID% 已经不在了，清掉记录。
 ) else (
-    echo  Stopped the background server, PID %PID%.
+    echo  已停掉后台服务，PID %PID%。
 )
 
 del "%PIDFILE%" >nul 2>nul
 del "%~dp0.serve-url.txt" >nul 2>nul
 echo.
-pause
+echo  按任意键继续...
+pause >nul

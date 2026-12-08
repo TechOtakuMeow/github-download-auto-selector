@@ -19,13 +19,14 @@
 import argparse
 import glob
 import hashlib
+import json
 import os
 import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILL_GLOB = "dist/github-download-auto-selector-skill-{0}.zip"
-USERSCRIPT = "dist/github-enhance.user.js"
+USERSCRIPT = "userscript/github-enhance.user.js"
 MANIFEST = os.path.join(os.path.dirname(ROOT), "releases", "submitted", "MANIFEST.md")
 
 
@@ -51,12 +52,90 @@ def submitted_sha(version):
     return hit if hit else (None, None)
 
 
+def read_versions():
+    """三处版本号必须一致：SKILL.md 的 version、speedtest.py 的 VERSION、油猴脚本的 @version。"""
+    out = {}
+    skill = os.path.join(ROOT, "SKILL.md")
+    if os.path.exists(skill):
+        for line in open(skill, encoding="utf-8"):
+            if line.startswith("version:"):
+                out["SKILL.md"] = line.split(":", 1)[1].strip()
+                break
+    st = os.path.join(ROOT, "scripts", "speedtest.py")
+    if os.path.exists(st):
+        m = re.search(r'^VERSION\s*=\s*"([^"]+)"', open(st, encoding="utf-8").read(), re.M)
+        if m:
+            out["speedtest.py"] = m.group(1)
+    us = os.path.join(ROOT, USERSCRIPT)
+    if os.path.exists(us):
+        m = re.search(r'^//\s*@version\s+(\S+)', open(us, encoding="utf-8").read(), re.M)
+        if m:
+            out["油猴脚本"] = m.group(1)
+    return out
+
+
+def read_builtin():
+    """油猴脚本里内嵌的内置池地址。脚本要能单独下载使用，所以池子嵌在它自己里。"""
+    us = os.path.join(ROOT, USERSCRIPT)
+    if not os.path.exists(us):
+        return None
+    s = open(us, encoding="utf-8").read()
+    m = re.search(r"const BUILTIN = \[(.*?)\];", s, re.S)
+    if not m:
+        return None
+    return set(re.findall(r'"(https?://[^"]+)"', m.group(1)))
+
+
+def read_pool_bases():
+    p = os.path.join(ROOT, "node-pool.json")
+    if not os.path.exists(p):
+        return None
+    d = json.load(open(p, encoding="utf-8"))
+    return set(n["base"] for n in d.get("nodes", []) if n.get("base"))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True)
     a = ap.parse_args()
 
     ok = True
+
+    # 版本一致性先查：这一步最快，也最容易被忘
+    vers = read_versions()
+    print("版本号（必须一致）：")
+    for k, v in vers.items():
+        print("  %-12s %s" % (k, v))
+    vals = set(vers.values())
+    if len(vals) > 1:
+        print("  [FAIL] 三处版本不一致 —— 逐个改成同一个号：SKILL.md 的 version、speedtest.py 的 VERSION、油猴的 @version")
+        ok = False
+    elif vals and a.version not in vals:
+        print("  [FAIL] 命令行的 %s 和文件里的 %s 不一致" % (a.version, list(vals)[0]))
+        ok = False
+    else:
+        print("  [OK]   一致")
+    print()
+
+    # 内置池存在两个地方：node-pool.json（测速读）和脚本里的 BUILTIN（浏览器读）。
+    # 脚本要能单独下载使用，所以没法共享一个文件，只能靠这条检查保证同步。
+    pool_bases, builtin_bases = read_pool_bases(), read_builtin()
+    if pool_bases is not None and builtin_bases is not None:
+        print("内置池：")
+        if pool_bases == builtin_bases:
+            print("  [OK]   node-pool.json 与脚本里的 BUILTIN 一致（%d 条）" % len(pool_bases))
+        else:
+            print("  [FAIL] 两边不一致")
+            miss = sorted(pool_bases - builtin_bases)
+            extra = sorted(builtin_bases - pool_bases)
+            if miss:
+                print("         池里有、脚本没嵌：%s" % ", ".join(miss[:5]))
+            if extra:
+                print("         脚本嵌了、池里没有：%s" % ", ".join(extra[:5]))
+            print("         → 改完 node-pool.json 记得同步脚本的 BUILTIN 数组")
+            ok = False
+        print()
+
     pkg = os.path.join(ROOT, SKILL_GLOB.format(a.version))
     if not os.path.exists(pkg):
         print("[缺少] 技能包不存在：%s\n       先跑 tools\\pack.ps1" % SKILL_GLOB.format(a.version))
@@ -89,7 +168,7 @@ def main():
         print("  %s  %s 字节" % (os.path.basename(us), format(os.path.getsize(us), ",")))
         print("  sha256：%s" % sha256(us))
     else:
-        print("\n[缺少] 浏览器脚本不存在：%s\n       先跑 tools\\build-userscript.ps1" % USERSCRIPT)
+        print("\n[缺少] 浏览器脚本不存在：%s" % USERSCRIPT)
         ok = False
 
     patterns = ["dist/github-download-auto-selector-*windows-x64-*.zip",

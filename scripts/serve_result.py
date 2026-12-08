@@ -123,10 +123,10 @@ class Handler(BaseHTTPRequestHandler):
                 "<body style='font:14px/1.7 system-ui;padding:24px;max-width:720px'>"
                 "<h2 style='font-size:16px'>本机测速结果服务正在跑</h2>"
                 "<p>%s</p>"
-                "<p>把这个地址填进油猴脚本（菜单「🔗 设置本机结果地址」）：</p>"
+                "<p>把这个地址填进油猴脚本（菜单「🔗 本机结果地址」）：</p>"
                 "<p style='word-break:break-all;background:#f6f8fa;padding:10px;border-radius:6px'>"
                 "<code>%s</code></p>"
-                "<p style='color:#59636e'>关掉那个黑窗口就停了。地址里的 token 只对本机有效，别发出去。</p>"
+                "<p style='color:#59636e'>前台模式关掉窗口就停了，后台模式用 4-停止服务。地址里的 token 只对本机有效，别发出去。</p>"
                 "</body>" % (info, url))
 
 
@@ -165,8 +165,8 @@ def main():
     say("  数据地址：%s" % url)
     say("  网页概览：http://127.0.0.1:%d/?token=%s" % (port, tok))
     if not os.path.exists(RESULT):
-        say("  [提示] 还没有测速结果，先跑一次 2-测速")
-    say("  后台运行请用 5-停止服务 关掉，别直接删进程。")
+        say("  [提示] 还没有测速结果，先跑一次 1-测速")
+    say("  后台运行请用 4-停止服务 关掉，别直接删进程。")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

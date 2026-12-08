@@ -1,6 +1,6 @@
 #!/bin/sh
 # 定时测速（crontab）。不加参数就走问答，问完再确认一次才写进系统。
-# 也可以直接给：./3-定时测速.sh 7 03:00
+# 也可以直接给：./2-定时测速.sh 7 03:00
 cd "$(dirname "$0")" || exit 1
 . ./_findpy.sh || exit 1
 
@@ -40,7 +40,7 @@ case "$OK" in
         "$PY" scripts/install_schedule.py --every-days "$DAYS" --time "$TM" --yes
         echo ""
         echo "  已写入。查看：crontab -l"
-        echo "  删除：  ./3-定时测速.sh --remove --yes   或  python3 scripts/install_schedule.py --remove --yes"
+        echo "  删除：  ./2-定时测速.sh --remove --yes   或  python3 scripts/install_schedule.py --remove --yes"
         ;;
     *)
         echo ""

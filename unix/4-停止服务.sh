@@ -1,5 +1,5 @@
 #!/bin/sh
-# 停掉 4-本地服务.sh --background 起的那个进程。
+# 停掉 3-本地服务.sh --background 起的那个进程。
 cd "$(dirname "$0")" || exit 1
 
 if [ ! -f .serve.pid ]; then

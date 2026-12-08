@@ -5,21 +5,22 @@
 .DESCRIPTION
     发行包里放什么、不放什么，这里写死，不靠手工挑：
 
-      放   SKILL.md / README.md / LICENSE.md
-           node-pool.json（-ForRelease 生成的版本，剥掉运行期字段）
-           node-pool.user.json（空模板）
-           scripts/speedtest.ps1
+      所有包  SKILL.md / LICENSE.md / config.ini
+              node-pool.json（内置池，直接拷，没有生成脚本）
 
-      不放 memory/ dist/ archive/ docs/（内部）
-           references/node-pool-full.json（全量池）
-           references/node-pool-ours.json（自有池，含被标记域名）
-           references/flagged-nodes.md（命中名单）
-           references/proxy-nodes.md（我们的历史测速记录）
-           speedtest-result.json（我们的测速结果）
-           scripts/build-pool.ps1、scripts/pack.ps1（内部工具）
+      技能包  scripts/speedtest.py（只有这个；定时脚本会被判高危，见下）
+
+      人用包  scripts/{speedtest,install_schedule,serve_result}.py
+              portable/ 或 unix/ 下的双击入口
+              userscript/github-enhance.user.js（脚本自带内置池）
+              -Bundle 再加 python/（嵌入式解释器）
+
+      不放    memory/ dist/ archive/ docs/ tools/（全部内部）
+              speedtest-result.json（我们的测速结果）
+              node-pool.user.json（空文件也不发，用户要时自己建）
 
     打包前的检查：被标记域名命中数必须为 0；不能有 last_* 运行期字段；
-    用户池必须为空；两个 ps1 必须带 BOM。
+    不能出现调度命令字面量；py/sh 无 BOM 且 LF；.bat 必须 CRLF + GBK 且不写 chcp；ps1 带 BOM。
 
 .PARAMETER OutFile
     输出 zip 路径，默认 dist/github-download-auto-selector-<version>.zip。
@@ -62,14 +63,15 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 if (-not $SkillDir) { $SkillDir = Split-Path -Parent $PSScriptRoot }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
-# 版本号从 SKILL.md 的 frontmatter 读
-$skillMd = Join-Path $SkillDir 'SKILL.md'
-if (-not (Test-Path $skillMd)) { throw "找不到 SKILL.md" }
+# 版本号从 speedtest.py 的 VERSION 读。三处版本（skill / 测速脚本 / 油猴）由
+# check_release.py 校验；这里只是拿它给包命名，不承担「谁是真源」的职责。
+$st = Join-Path $SkillDir 'scripts/speedtest.py'
+if (-not (Test-Path $st)) { throw "找不到 scripts/speedtest.py" }
 $version = ''
-foreach ($line in ([System.IO.File]::ReadAllLines($skillMd, [System.Text.Encoding]::UTF8))) {
-    if ($line -match '^version:\s*(\S+)') { $version = $Matches[1]; break }
+foreach ($line in ([System.IO.File]::ReadAllLines($st, [System.Text.Encoding]::UTF8))) {
+    if ($line -match '^VERSION\s*=\s*"([^"]+)"') { $version = $Matches[1]; break }
 }
-if (-not $version) { throw "SKILL.md 里没有 version" }
+if (-not $version) { throw "speedtest.py 里没有 VERSION 常量" }
 
 $root = Join-Path $SkillDir 'dist/pack'
 if (Test-Path $root) { Remove-Item $root -Recurse -Force }
@@ -82,10 +84,10 @@ else { $stageName = 'github-download-auto-selector' }
 $stage = Join-Path $root $stageName
 New-Item -ItemType Directory -Path (Join-Path $stage 'scripts') -Force | Out-Null
 
-# 1. 内置池：发行版（剥运行期字段）。中间文件放临时目录，别落进打包根目录
-$tmpPool = Join-Path ([System.IO.Path]::GetTempPath()) 'aaa-release-pool.json'
-& (Join-Path $PSScriptRoot 'build-pool.ps1') -SkillDir $SkillDir -ForRelease -OutFile $tmpPool | Out-Null
-Copy-Item $tmpPool (Join-Path $stage 'node-pool.json') -Force
+# 1. 内置池：node-pool.json 本身就是发行版用的那一份，直接拷，不再经过生成脚本
+$srcPool = Join-Path $SkillDir 'node-pool.json'
+if (-not (Test-Path $srcPool)) { throw "找不到 node-pool.json" }
+Copy-Item $srcPool (Join-Path $stage 'node-pool.json') -Force
 
 # 2. 其余该带的
 if ($Unix) {
@@ -107,7 +109,7 @@ if ($Unix) {
     }
 } else {
     # 技能包：跟 who-ate-my-rice 的 skill 包同结构——只放助手真正要读要跑的东西。
-    # README / QUICKSTART 是给人的，留仓库和人用包；空用户池不随包，用户要加节点时自己建。
+    # README 只在仓库里；包里给人的是 0-使用说明.txt（双击就开，不用编辑器）。空用户池不随包。
     foreach ($f in @('SKILL.md', 'LICENSE.md', 'config.ini')) {
         Copy-Item (Join-Path $SkillDir $f) (Join-Path $stage $f) -Force
     }
@@ -115,7 +117,7 @@ if ($Unix) {
 # 运行时脚本
 if ($Portable -or $Bundle -or $Unix) {
     # 人用包：带上定时脚本和本地结果服务（都只服务人/浏览器，不进技能包）
-    foreach ($f in @('doctor.py', 'speedtest.py', 'install_schedule.py', 'serve_result.py')) {
+    foreach ($f in @('speedtest.py', 'install_schedule.py', 'serve_result.py')) {
         Copy-Item (Join-Path $SkillDir "scripts/$f") (Join-Path $stage "scripts/$f") -Force
     }
 } else {
@@ -140,18 +142,19 @@ if ($Bundle) {
 
 # 浏览器端：只进 GitHub 发行包，技能包不带。
 # SkillHub 把油猴脚本判成风险（注入页面 / 读本地存储 / 发通知），所以送审包里不放它。
-# 这里给的是「注入过候选清单」的构建产物，不是空模板——用户装完立刻能用，导入只是补速度。
+# 脚本就是仓库里那一份，直接拷——没有构建步骤，版本号和候选清单都在文件自身。
 if ($Portable -or $Bundle -or $Unix) {
+    $srcUs = Join-Path $SkillDir 'userscript/github-enhance.user.js'
+    if (-not (Test-Path $srcUs)) { throw "找不到 userscript/github-enhance.user.js" }
     New-Item -ItemType Directory -Path (Join-Path $stage 'userscript') -Force | Out-Null
-    $built = Join-Path $stage 'userscript/github-enhance.user.js'
-    & (Join-Path $PSScriptRoot 'build-userscript.ps1') -SkillDir $SkillDir -Source 'node-pool.json' -OutFile $built | Out-Null
+    Copy-Item $srcUs (Join-Path $stage 'userscript/github-enhance.user.js') -Force
 }
 
 # 3. 检查
 $problems = @()
 
 # 3.0 跨平台脚本的编码：py/sh 不能带 BOM，sh 必须是 LF（CRLF 在 Linux 上直接报错）
-foreach ($f in @('scripts/doctor.py', 'scripts/speedtest.py', 'scripts/install_schedule.py', 'scripts/serve_result.py')) {
+foreach ($f in @('scripts/speedtest.py', 'scripts/install_schedule.py', 'scripts/serve_result.py')) {
     $p = Join-Path $stage $f
     if (Test-Path $p) {
         $bytes = [System.IO.File]::ReadAllBytes($p)
@@ -164,11 +167,32 @@ foreach ($f in @('scripts/doctor.py', 'scripts/speedtest.py', 'scripts/install_s
     }
 }
 
-# 3.0b .bat 必须纯 ASCII，否则不同区域设置下会乱码
+# 3.0b .bat 的编码规矩：CRLF + GBK（cp936），不带 BOM，也不写 chcp
+#   UTF-8 + chcp 65001 也试过：中文行会被 cmd 读串行，新解压出来的文件大约四次里错一次，
+#   报「'问端口和运行方式' 不是内部或外部命令」这种莫名其妙的错。GBK 不换代码页，稳。
 foreach ($f in (Get-ChildItem $stage -Filter '*.bat' -Recurse -File)) {
     $b = [System.IO.File]::ReadAllBytes($f.FullName)
+    $name = $f.Name
+    if ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF) {
+        $problems += ("{0} 带 BOM，cmd 会把第一行读坏" -f $name)
+    }
+    $lfOnly = 0
+    for ($i = 0; $i -lt $b.Length; $i++) {
+        if ($b[$i] -eq 10 -and ($i -eq 0 -or $b[$i - 1] -ne 13)) { $lfOnly++ }
+    }
+    if ($lfOnly -gt 0) {
+        $problems += ("{0} 有 {1} 处裸 LF，cmd 会把 set /p 读错行" -f $name, $lfOnly)
+    }
     if (@($b | Where-Object { $_ -gt 127 }).Count -gt 0) {
-        $problems += ("{0} 含非 ASCII 字符" -f $f.Name)
+        $gbkText = [System.Text.Encoding]::GetEncoding(936).GetString($b)
+        if ($gbkText -match 'chcp\s+65001') {
+            $problems += ("{0} 里有 chcp 65001，它后面的 GBK 中文会变成乱码" -f $name)
+        } else {
+            $strict = New-Object System.Text.UTF8Encoding($false, $true)
+            $isUtf8 = $true
+            try { $null = $strict.GetString($b) } catch { $isUtf8 = $false }
+            if ($isUtf8) { $problems += ("{0} 是 UTF-8，.bat 必须存成 GBK（cp936）" -f $name) }
+        }
     }
 }
 
@@ -185,15 +209,21 @@ if (-not ($Portable -or $Bundle -or $Unix)) {
     }
 }
 
-# 3.1 被标记域名一个都不能出现
-$denyText = [System.IO.File]::ReadAllText((Join-Path $SkillDir 'references/flagged-nodes.md'), [System.Text.Encoding]::UTF8)
-$deny = @([regex]::Matches($denyText, 'https?://([a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,})') |
-        ForEach-Object { $_.Groups[1].Value.ToLower() } | Sort-Object -Unique)
-foreach ($f in (Get-ChildItem $stage -Recurse -File)) {
-    $text = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8)
-    foreach ($d in $deny) {
-        if ($text.ToLower().Contains($d)) { $problems += ("{0} 含被标记域名 {1}" -f $f.Name, $d) }
+# 3.1 被标记域名一个都不能出现在内置池里
+# 备忘表只有我们本地有；别人跑 pack 时缺这个文件，给个提示跳过，不阻断
+$denyPath = Join-Path $SkillDir 'docs/blocked-nodes.md'
+if (Test-Path $denyPath) {
+    $denyText = [System.IO.File]::ReadAllText($denyPath, [System.Text.Encoding]::UTF8)
+    $deny = @([regex]::Matches($denyText, 'https?://([a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,})') |
+            ForEach-Object { $_.Groups[1].Value.ToLower() } | Sort-Object -Unique)
+    foreach ($f in (Get-ChildItem $stage -Recurse -File)) {
+        $text = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8)
+        foreach ($d in $deny) {
+            if ($text.ToLower().Contains($d)) { $problems += ("{0} 含被标记域名 {1}" -f $f.Name, $d) }
+        }
     }
+} else {
+    Write-Host "[!] 没有 docs/blocked-nodes.md，跳过被标记域名检查" -ForegroundColor Yellow
 }
 
 # 3.2 不能有运行期字段

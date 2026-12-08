@@ -9,15 +9,16 @@
 只读两个池：内置池 node-pool.json（随包）和用户池 node-pool.user.json（默认没有，用户自己建）。
 测速结果不写回池子——池子是静态候选，结果是临时状态，混在一起就分不清哪条是新的。
 
-    python3 scripts/speedtest.py                      # 全量，两轮（约 1.45 GB，别随手跑）
-    python3 scripts/speedtest.py --max-nodes 20 --rounds 1   # 日常用这条，约 210 MB
-    python3 scripts/speedtest.py --filter gh-proxy --rounds 1
+    python3 scripts/speedtest.py                      # 全量、1 轮（约 700 MB，别随手跑）
+    python3 scripts/speedtest.py --max-nodes 20       # 先试 20 个，约 210 MB
+    python3 scripts/speedtest.py --filter gh-proxy --rounds 2 --round-mode max
 
 每个节点下载一次完整测试文件（约 10.5 MB），两轮就是约 21 MB。
 """
 import argparse
 import concurrent.futures
 import configparser
+from datetime import datetime
 import fnmatch
 import json
 import os
@@ -32,12 +33,20 @@ import urllib.request
 CHUNK = 64 * 1024
 UA = {"User-Agent": "github-download-auto-selector/speedtest"}
 
+# 版本号写死在这里，测速结果记的就是它。脚本要能独立跑，不依赖 SKILL.md 在不在。
+# 改版本时这里和 SKILL.md 的 version 一起改，发布前 check_release.py 会比对，不一致就拦。
+VERSION = "2.0.0"
+
 
 # ---------- 配置 ----------
 CONFIG_DEFAULTS = {
     "rounds": 1,
+    "round_mode": "avg",
+    "give_up_after": 1,
     "concurrency": 8,
     "timeout_sec": 0,
+    "probe_times": 2,
+    "probe_fail": 1,
     "probe_timeout_sec": 8,
     "stall_sec": 6,
     "speed_limit_kbps": 150,
@@ -48,6 +57,10 @@ CONFIG_DEFAULTS = {
     "t1_percent": 50,
     "t4_floor_kbps": 10,
 }
+# 多轮怎么取一个数：平均值（默认）/ 中位数（偶数次取中间两个的平均）/ 最高值 / 最小值
+ROUND_MODES = ("avg", "median", "max", "min")
+MODE_LABELS = {"avg": "平均值", "median": "中位数", "max": "最高值", "min": "最小值"}
+STR_KEYS = ("round_mode",)
 ASSET_DEFAULTS = {
     "repo": "TechOtakuMeow/who-ate-my-rice",
     "pattern": "*-windows-x64-full.zip",
@@ -71,7 +84,17 @@ def load_config(root):
     for sec in cp.sections():
         for key, val in cp.items(sec):
             v = val.strip()
-            if key in CONFIG_DEFAULTS:
+            if key in STR_KEYS:
+                if key == "round_mode":
+                    low = v.lower()
+                    if low in ROUND_MODES:
+                        cfg[key] = low
+                    else:
+                        print("[!] config.ini 的 round_mode 只认 avg / median / max / min（%r），用默认值 %s"
+                              % (v, CONFIG_DEFAULTS[key]))
+                else:
+                    cfg[key] = v
+            elif key in CONFIG_DEFAULTS:
                 try:
                     cfg[key] = int(v)
                 except ValueError:
@@ -96,12 +119,35 @@ def save_json(path, data):
     os.replace(tmp, path)
 
 
+def node_label(base):
+    """节点显示名：去掉协议和结尾斜杠，剩下的就是域名。"""
+    return base.replace("https://", "", 1).replace("http://", "", 1).rstrip("/")
+
+
 def dur(sec):
     if sec < 1:
         return "0秒"
     if sec < 60:
         return "%d秒" % round(sec)
     return "%d分%d秒" % (sec // 60, round(sec % 60))
+
+
+def age_text(iso):
+    """把结果的 measuredAt 说成人话，用来说明「上次」是多久前。"""
+    try:
+        dt = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%S%z")
+    except (ValueError, TypeError):
+        return "时间未知"
+    sec = (datetime.now(dt.tzinfo) - dt).total_seconds()
+    if sec < 60:
+        return "刚刚"
+    mins = int(sec // 60)
+    if mins < 60:
+        return "%d 分钟前" % mins
+    hours = mins // 60
+    if hours < 24:
+        return "%d 小时前" % hours
+    return "%d 天前" % (hours // 24)
 
 
 def bar(done, total, width=16):
@@ -148,8 +194,8 @@ def _match(name, pattern):
 
 
 # ---------- 阶段 1：连通性探测 ----------
-def probe(node, url, timeout):
-    url = node["base"].rstrip("/") + "/" + url if not url.startswith(node["base"]) else url
+def probe_once(url, timeout):
+    """探一次：Range 拉 1 个字节，能拿到就算通。"""
     req = urllib.request.Request(url, headers=dict(UA, Range="bytes=0-0"))
     t0 = time.time()
     try:
@@ -169,6 +215,34 @@ def probe(node, url, timeout):
     except Exception as e:                                     # noqa: BLE001
         tag = "probe_timeout" if isinstance(e, TimeoutError) else "probe_" + type(e).__name__.lower()
         return {"reachable": False, "error": tag, "ttfb_ms": 0}
+
+
+def probe(node, url, timeout, times=1, fail_limit=1):
+    """探 times 次，失败累计到 fail_limit 次就判连不上。
+
+    「判活」和「判死」分开看：探几次由 times 定，几次失败算死由 fail_limit 定。
+    两次都成才算通（times=2, fail_limit=1），适合对抖动零容忍；
+    两次都失败才算死（times=2, fail_limit=2），适合给偶发一次坑的节点留机会。
+    连不上的节点每次都要等满超时，times 调大要付这个时间。
+    """
+    url = node["base"].rstrip("/") + "/" + url if not url.startswith(node["base"]) else url
+    times = max(1, times)
+    fail_limit = max(1, min(fail_limit, times))
+    fails, last_err, ttfb, tries = 0, "", 0, 0
+    for _ in range(times):
+        tries += 1
+        r = probe_once(url, timeout)
+        if r["reachable"]:
+            ttfb = r["ttfb_ms"]
+            continue
+        fails += 1
+        last_err = r["error"]
+        if fails >= fail_limit:
+            break
+    if fails < fail_limit:
+        return {"reachable": True, "error": "", "ttfb_ms": ttfb, "fails": fails, "tries": tries}
+    return {"reachable": False, "error": last_err or "probe_fail", "ttfb_ms": 0,
+            "fails": fails, "tries": tries}
 
 
 # ---------- 动态阈值：只跟当前前几名比 ----------
@@ -207,8 +281,8 @@ class Gate:
 def sample_round(url, timeout, limit_kbps, speed_time, sample_bytes, stall_sec, gate=None):
     """下一轮。sample_bytes 为 0 时下完整文件，否则下够这个字节数就收工。
 
-    返回 (结果, 原因, 观测速度 KB/s, ttfb_ms)。结果只有 ok / slow / fail 三种。
-    被掐断时也带出观测速度——分级要靠它区分「慢」和「基本传不动」。
+    返回 (结果, 原因, 观测速度 KB/s, ttfb_ms, 实际下载字节数)。
+    结果只有 ok / slow / fail 三种。被掐断时也带出观测速度——分级要靠它区分「慢」和「基本传不动」。
     """
     req = urllib.request.Request(url, headers=UA)
     t0 = time.time()
@@ -234,7 +308,7 @@ def sample_round(url, timeout, limit_kbps, speed_time, sample_bytes, stall_sec, 
                     t_first = now
                 got += len(chunk)
                 if now - t0 > timeout:
-                    return ("fail", "timeout", seen(), 0)
+                    return ("fail", "timeout", seen(), 0, got)
                 # 够量就收工（sample_bytes 为 0 时不截断，下完为止）
                 if sample_bytes > 0 and got >= sample_bytes:
                     break
@@ -244,31 +318,54 @@ def sample_round(url, timeout, limit_kbps, speed_time, sample_bytes, stall_sec, 
                 line = gate.threshold() if gate else limit_kbps
                 if win > speed_time and got / win < line * 1024:
                     if gate and gate.active() and line > limit_kbps:
-                        return ("slow", "below_top%d_%dkbps" % (gate.min_good, line), seen(), 0)
-                    return ("slow", "slow_abort", seen(), 0)
+                        return ("slow", "below_top%d_%dkbps" % (gate.min_good, line), seen(), 0, got)
+                    return ("slow", "slow_abort", seen(), 0, got)
     except Exception as e:                                     # noqa: BLE001
         msg = str(e).lower()
         if "timed out" in msg:
             # 已经开始收数据又没了动静 → 卡住；一个字节没来 → 连不通
-            return ("slow", "stalled", seen(), 0) if got else ("fail", "timeout", 0, 0)
-        return ("fail", type(e).__name__.lower(), seen(), 0)
+            return ("slow", "stalled", seen(), 0, got) if got else ("fail", "timeout", 0, 0, 0)
+        return ("fail", type(e).__name__.lower(), seen(), 0, got)
 
     total = time.time() - t0
     if got == 0:
-        return ("fail", "empty", 0, 0)
+        return ("fail", "empty", 0, 0, 0)
     ttfb_s = ttfb if ttfb is not None else total * 0.3
     steady = total - ttfb_s
     if steady <= 0.05:
         steady = total or 0.001
-    return ("ok", "", got / 1024.0 / steady, ttfb_s * 1000)
+    return ("ok", "", got / 1024.0 / steady, ttfb_s * 1000, got)
 
 
-def measure(node, url, timeout, rounds_, limit_kbps, speed_time, sample_bytes, stall_sec, gate=None):
+def agg(values, mode):
+    """多轮合成一个数。
+
+    avg    平均值（默认）
+    median 中位数：偶数次取中间两个的平均，奇数次取正中间那个
+    max    最高值，偏乐观
+    min    最小值，偏保守
+    """
+    if not values:
+        return 0
+    if mode == "max":
+        return max(values)
+    if mode == "min":
+        return min(values)
+    if mode == "avg":
+        return sum(values) / float(len(values))
+    return statistics.median(values)
+
+
+def measure(node, url, timeout, rounds_, limit_kbps, speed_time, sample_bytes, stall_sec,
+            gate=None, round_mode="avg", give_up=1):
     url = node["base"].rstrip("/") + "/" + url if not url.startswith(node["base"]) else url
     samples, seen_kbps, last_err, slow_hits = [], [], "", 0
+    total_bytes = 0
+    bad = 0                      # 失败 + 过慢 的累计轮数
     for _ in range(rounds_):
-        kind, reason, kbps, ttfb = sample_round(url, timeout, limit_kbps, speed_time,
-                                                sample_bytes, stall_sec, gate)
+        kind, reason, kbps, ttfb, nbytes = sample_round(url, timeout, limit_kbps, speed_time,
+                                                        sample_bytes, stall_sec, gate)
+        total_bytes += nbytes
         if kind == "ok":
             samples.append((kbps, ttfb))
         else:
@@ -276,20 +373,25 @@ def measure(node, url, timeout, rounds_, limit_kbps, speed_time, sample_bytes, s
             seen_kbps.append(kbps)
             if kind == "slow":
                 slow_hits += 1
+            bad += 1
+            # 烂到一定次数就别再耗轮次了，用它已经跑出来的速度定级
+            if bad >= give_up:
+                break
     if not samples:
         # 掐断的节点也要留下它跑出来的速度，分级才知道该算「慢」还是「基本传不动」
         got_kbps = int(round(max(seen_kbps) if seen_kbps else 0))
-        if slow_hits >= rounds_:
+        if bad and slow_hits == bad:
             why = "slow_under_%dkbps" % limit_kbps if last_err == "slow_abort" else last_err
-            return {"status": "slow", "speed_kbps": got_kbps, "ttfb_ms": 0, "error": why}
+            return {"status": "slow", "speed_kbps": got_kbps, "ttfb_ms": 0, "error": why,
+                    "bytes": total_bytes}
         return {"status": "fail", "speed_kbps": got_kbps, "ttfb_ms": 0,
-                "error": last_err or "all_rounds_failed"}
-    med = statistics.median([s[0] for s in samples])
+                "error": last_err or "all_rounds_failed", "bytes": total_bytes}
+    got_kbps = int(round(agg([s[0] for s in samples], round_mode)))
     if gate:
-        gate.add(int(round(med)))                                 # 立刻参评，后面的节点就有线可依
-    return {"status": "ok", "speed_kbps": int(round(med)),
+        gate.add(got_kbps)                                        # 立刻参评，后面的节点就有线可依
+    return {"status": "ok", "speed_kbps": got_kbps,
             "ttfb_ms": int(round(statistics.median([s[1] for s in samples]))),
-            "error": ""}
+            "error": "", "bytes": total_bytes}
 
 
 # ---------- 主流程 ----------
@@ -300,18 +402,27 @@ def main():
     ap.add_argument("--concurrency", type=int, default=0)
     ap.add_argument("--timeout", type=int, default=0)
     ap.add_argument("--probe-timeout", type=int, default=0)
+    ap.add_argument("--probe-times", type=int, default=0,
+                    help="每个节点探测几次连通性（默认 2）")
+    ap.add_argument("--probe-fail", type=int, default=0,
+                    help="累计几次探测失败就判连不上（默认 2）")
     ap.add_argument("--speed-limit", type=int, default=0)
     ap.add_argument("--speed-time", type=int, default=0)
     ap.add_argument("--sample-mb", type=int, default=None,
                     help="每个节点最多下多少 MB，0 表示下完整文件（默认）")
     ap.add_argument("--stall", type=int, default=0)
     ap.add_argument("--rounds", type=int, default=0)
+    ap.add_argument("--round-mode", default="", choices=("", "avg", "median", "max", "min"),
+                    help="多轮取哪个数：avg 平均值 / median 中位数 / max 最高值 / min 最小值")
+    ap.add_argument("--give-up-after", type=int, default=0,
+                    help="测速时连接失败或过慢累计几轮就判它不可用、不再测（默认 1）")
     ap.add_argument("--max-nodes", type=int, default=0)
     ap.add_argument("--filter", default="")
     ap.add_argument("--min-good", type=int, default=0,
                     help="凑够几个正常下完的节点就把阈值抬到第 N 名（默认 5）")
     ap.add_argument("--yes", action="store_true", help="跳过流量确认（定时任务用）")
-    ap.add_argument("--rollback", action="store_true", help="把上次结果从 .bak 还原回来")
+    ap.add_argument("--rollback", action="store_true",
+                    help="把 speedtest-result.json.bak 还原成正式结果，撤销上一次测速")
     ap.add_argument("--skip-probe", action="store_true")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
@@ -324,6 +435,8 @@ def main():
     # 优先级：命令行 > config.ini > 内置默认
     timeout = a.timeout or cfg["timeout_sec"]
     probe_timeout = a.probe_timeout or cfg["probe_timeout_sec"]
+    probe_times = max(1, a.probe_times or cfg["probe_times"])
+    probe_fail = max(1, min(a.probe_fail or cfg["probe_fail"], probe_times))
     limit_kbps = a.speed_limit or cfg["speed_limit_kbps"]
     speed_time = a.speed_time or cfg["speed_time_sec"]
     sample_mb = cfg["sample_mb"] if a.sample_mb is None else max(0, a.sample_mb)
@@ -338,13 +451,15 @@ def main():
 
     if a.rollback:
         if not os.path.exists(bak_path):
-            raise SystemExit("没有可回滚的备份：%s 不存在" % bak_path)
+            raise SystemExit("没有可回滚的备份：%s 不存在（只在自己测过至少两次之后才有）"
+                             % os.path.basename(bak_path))
         shutil.copy2(bak_path, result_path)
         old = load_json(result_path)
         sm = old.get("summary") or {}
         print("已回滚到上一次的结果（%s）" % old.get("measuredAt", "时间未知"))
-        print("  可用 %s / 太慢 %s / 连不上 %s / 失败 %s"
-              % (sm.get("ok"), sm.get("slow"), sm.get("unreachable"), sm.get("fail")))
+        print("  这份结果：T1 %s / T2 %s / T3 %s / T4 %s，共 %s 个节点"
+              % (sm.get("t1"), sm.get("t2"), sm.get("t3"), sm.get("t4"), sm.get("total")))
+        print("  浏览器脚本和助手读的就是它。备份文件保留着，再跑一次 --rollback 结果不变。")
         return 0
 
     # ---- 合并两个池：内置池 + 用户池（用户池默认不存在） ----
@@ -361,13 +476,15 @@ def main():
     for label, path, data in pools:
         bucket = builtin if label == "内置池" else mine
         for n in data.get("nodes", []):
-            name = n.get("name")
-            if not name:
+            base = n.get("base")
+            if not base:
                 continue
-            if n.get("style") == "custom" or name in seen:
+            if n.get("style") == "custom" or base in seen:
                 continue
-            seen.add(name)
-            bucket.append(dict(n))
+            seen.add(base)
+            node = dict(n)
+            node["name"] = node_label(base)      # 池里不存 name，显示名就是域名
+            bucket.append(node)
 
     # --filter 对两个池都生效；--max-nodes 只截内置池。
     # 用户池是用户自己信任的节点，通常没几个，永远参与测速——不然会被内置池的排队顺序挤掉。
@@ -383,6 +500,10 @@ def main():
         print("用户池 %d 个节点一并参与测速" % len(mine))
 
     rounds = a.rounds or cfg["rounds"]
+    round_mode = a.round_mode or cfg["round_mode"]
+    if round_mode not in ROUND_MODES:
+        round_mode = CONFIG_DEFAULTS["round_mode"]
+    give_up = max(1, a.give_up_after or cfg["give_up_after"])
     workers = a.concurrency or cfg["concurrency"]
 
     target = resolve_asset(asset)
@@ -394,30 +515,50 @@ def main():
         timeout = int(max(60, target["size"] / (limit_kbps * 1024.0) * 1.2 + 10))
     per_mb = sample_bytes / 1048576 if sample_bytes else target["size"] / 1048576
     upper_mb = per_mb * rounds * len(nodes)
-    print("测试文件：%s  %.1f MB（API 解析：%s）"
-          % (target["name"], target["size"] / 1048576, target["resolved"]))
-    print("节点：%d 个，每个最多下 %.1f MB，流量上限约 %.0f MB"
-          % (len(nodes), per_mb, upper_mb))
-    print("阈值：低于 %.0f KB/s 掐断；凑够 %d 个正常节点后，阈值抬到当前第 %d 名的速度"
-          % (limit_kbps, min_good, min_good))
+    try:
+        prev = load_json(result_path) if os.path.exists(result_path) else None
+    except Exception:                                          # noqa: BLE001
+        prev = None                    # 上次的文件坏了不该挡住这次测速
 
-    if os.path.exists(result_path):
-        print("上次结果会先备份成 %s，跑完不满意可以用 --rollback 还原。"
+    sample_desc = ("每节点最多下 %.1f MB" % per_mb) if sample_bytes \
+        else ("每个节点下完整文件 %.1f MB" % per_mb)
+    print("\n本次参数（想改就编辑 config.ini，命令行参数优先）")
+    print("  轮次      %d 轮，取%s" % (rounds, MODE_LABELS[round_mode]))
+    print("  并发      %d 个节点同时测" % workers)
+    print("  节点      %d 个（内置池 + 用户池）" % len(nodes))
+    print("  测试文件  %s  %s" % (target["name"], sample_desc))
+    print("  探测      每个节点最多探 %d 次，累计失败 %d 次算连不上" % (probe_times, probe_fail))
+    if rounds > 1:
+        print("  放弃线    失败或过慢累计 %d 轮就判它不可用，剩下的轮次不再测" % give_up)
+    print("  掐断线    低于 %d KB/s 提前放弃；凑够 %d 个正常节点后抬到当前第 %d 名"
+          % (limit_kbps, min_good, min_good))
+    print("  分级线    第 %d 名速度的 %d%% 以上算 T1，高于 %d KB/s 算 T2"
+          % (baseline_rank, t1_percent, limit_kbps))
+    print("  理论流量  约 %.0f MB（%d 个节点 × %.1f MB × %d 轮）"
+          % (upper_mb, len(nodes), per_mb, rounds))
+    print("            这是每个节点都下满的极端值：连不上的根本不下载，慢的提前掐断。")
+
+    if prev:
+        print("上次的结果会先备份成 %s；这次觉得不准，跑完会告诉你怎么还原。"
               % os.path.basename(bak_path))
 
     if not a.yes:
-        if sys.stdin.isatty():
-            print("\n  这次要下 %.0f MB 上限的流量。确认当前不是计费网络" % upper_mb)
-            print("  （手机热点、按流量计费的宽带）再往下走。")
-            try:
-                ans = input("  继续？输入 Y 继续，其他任意键取消：").strip().lower()
-            except (EOFError, KeyboardInterrupt):
-                ans = ""
-            if ans not in ("y", "yes", "是"):
-                print("\n已取消，什么都没做。")
-                return 0
-        else:
-            print("\n非交互环境，跳过确认；定时任务请自己确认网络不是计费流量。")
+        if not sys.stdin.isatty():
+            # 没有可交互的终端就别猜用户想不想跑 —— 一声不吭下几百 MB 是最糟的结果。
+            # 定时任务走 --yes，不会到这儿。
+            print("\n当前没有可交互的终端，为免误跑直接退出，一个字节都没下。")
+            print("  手动跑：双击 1-测速.bat（或 python scripts/speedtest.py），会先问你一句。")
+            print("  无人值守：加 --yes 跳过确认。")
+            return 0
+        print("\n  理论最多消耗约 %.0f MB，实际应小于此。" % upper_mb)
+        print("  确认你当前没有使用手机热点或按流量计费的宽带")
+        try:
+            ans = input("  开始测速？输入 Y 回车；直接回车或其他键取消：").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            ans = ""
+        if ans not in ("y", "yes", "是"):
+            print("\n已取消，什么都没做。")
+            return 0
 
     gate = Gate(min_good, limit_kbps)
     t_start = time.time()
@@ -425,12 +566,14 @@ def main():
     # ---- 阶段 1 ----
     reached, unreachable, unreason = [], [], {}
     if not a.skip_probe:
-        print("\n阶段 1/2  连通性探测：%d 个节点，每个只拉 1 个字节" % len(nodes))
+        print("\n阶段 1/2  连通性探测：%d 个节点，每个最多探 %d 次，每次只拉 1 个字节"
+              % (len(nodes), probe_times))
         t0 = time.time()
         done = 0
         probe_workers = max(workers * 2, 16)
         with concurrent.futures.ThreadPoolExecutor(max_workers=probe_workers) as ex:
-            futs = {ex.submit(probe, n, target["url"], probe_timeout): n for n in nodes}
+            futs = {ex.submit(probe, n, target["url"], probe_timeout, probe_times, probe_fail): n
+                    for n in nodes}
             for fut in concurrent.futures.as_completed(futs):
                 n = futs[fut]
                 r = fut.result()
@@ -441,9 +584,13 @@ def main():
                     unreachable.append(n)
                     unreason[n["name"]] = r["error"] or "probe_fail"
                 if not a.quiet:
-                    print("%s %d/%d %s  %-28s"
-                          % (bar(done, len(nodes)), done, len(nodes), dur(time.time() - t0),
-                             ("%s 通" % n["name"]) if r["reachable"] else ("%s 连不上 %s" % (n["name"], r["error"]))))
+                    if r["reachable"]:
+                        note = "%s 通" % n["name"]
+                    else:
+                        note = "%s 连不上（探 %d 次，失败 %d 次：%s）" % (
+                            n["name"], r["tries"], r["fails"], r["error"])
+                    print("%s %d/%d %s  %s"
+                          % (bar(done, len(nodes)), done, len(nodes), dur(time.time() - t0), note))
         print("探测完成：通 %d，连不上 %d" % (len(reached), len(unreachable)))
         code404 = len([1 for v in unreason.values() if v == "probe_http_404"])
         if not reached and code404 >= 3:
@@ -459,13 +606,14 @@ def main():
     results = []
     if reached:
         est = per_mb * rounds * len(reached)
-        print("\n阶段 2/2  测速：%d 个节点 × %d 轮，每节点最多下 %.1f MB，流量上限约 %.0f MB"
+        print("\n阶段 2/2  测速：%d 个节点 × %d 轮，每节点最多下 %.1f MB，理论最多约 %.0f MB"
               % (len(reached), rounds, per_mb, est))
         t0 = time.time()
         done = 0
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
             futs = {ex.submit(measure, n, target["url"], timeout, rounds,
-                              limit_kbps, speed_time, sample_bytes, stall_sec, gate): n for n in reached}
+                              limit_kbps, speed_time, sample_bytes, stall_sec, gate,
+                              round_mode, give_up): n for n in reached}
             for fut in concurrent.futures.as_completed(futs):
                 n = futs[fut]
                 r = fut.result()
@@ -530,13 +678,44 @@ def main():
     print("\n结果：T1 %d / T2 %d / T3 %d / T4 %d"
           % (len(t1), len(t2), len(t3), len(t4)))
 
+    print("\n=== 这几档什么意思 ===")
+    print("  T1 优秀    第 %d 名，以及速度不低于它 %d%% 的" % (baseline_rank, t1_percent))
+    print("  T2 可用    其余高于 %d KB/s 的" % limit_kbps)
+    print("  T3 太慢    低于 %d KB/s 但还能连上，别日常用" % limit_kbps)
+    print("  T4 连不上  探测就没通，或速度不到 %d KB/s" % t4_floor)
+    print("  这三条线在 config.ini 的 [分级] 段，按你自己的网络调就行。")
+
+    used_mb = sum(r.get("bytes", 0) for r in results) / 1048576.0
+    print("\n本次实际下载 %.1f MB（理论最多 %.0f MB）" % (used_mb, upper_mb))
+
+    if prev and prev.get("nodes"):
+        best = prev["nodes"][0]              # 结果文件本来就按 T1→T4、速度降序排好
+        old_name = node_label(best.get("base", ""))
+        old_kbps = int(best.get("kbps") or 0)
+        print("\n上次（%s）最好的是 %s，%d KB/s"
+              % (age_text(prev.get("measuredAt", "")), old_name, old_kbps))
+        now_r = next((r for r in results if r["name"] == old_name), None)
+        if now_r and now_r["speed_kbps"] > 0:
+            rank = next((i for i, r in enumerate(results, 1) if r["name"] == old_name), 0)
+            if rank == 1:
+                tail = "仍是最好节点（%s）" % now_r["tier"]
+            else:
+                tail = "现在排第 %d，处在 %s" % (rank, now_r["tier"])
+            if old_kbps > 0:
+                pct = (now_r["speed_kbps"] - old_kbps) * 100.0 / old_kbps
+                print("  这次同一节点 %d KB/s（%+.0f%%），%s" % (now_r["speed_kbps"], pct, tail))
+            else:
+                print("  这次同一节点 %d KB/s，%s" % (now_r["speed_kbps"], tail))
+        else:
+            why = (now_r.get("error") or "没跑出速度") if now_r else "不在本次参与范围"
+            print("  这次它没测出来（%s）" % why)
+
     # ---- 结果文件：唯一产物，skill 与浏览器端都读它 ----
     def brief(r):
         node = next((n for n in nodes if n["name"] == r["name"]), None)
         if not node:
             return None                                        # 查不到 base 的条目宁可不写，别编
         return {
-            "name": r["name"],
             "base": node["base"],
             "tier": r["tier"],
             "kbps": r["speed_kbps"],
@@ -549,6 +728,7 @@ def main():
 
     result = {
         "schema": 1,
+        "version": VERSION,
         "measuredAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "source": "speedtest.py",
         "testFile": {"url": target["url"], "size": target["size"]},
@@ -573,8 +753,11 @@ def main():
           % (result_path, len(graded), len(t1), len(t2), len(t3), len(t4), dur(spent)))
     print("后续选节点、浏览器端导入，都用这一个文件。")
     if had_old:
-        print("上一次的结果已备份到 %s，不满意可以 --rollback 还原。"
-              % os.path.basename(bak_path))
+        print("\n上一次的结果已备份成 %s。" % os.path.basename(bak_path))
+        print("  这次的结果不想要，就用它还原（回到上一份，本次结果丢弃）：")
+        print("    在测速目录里执行   python scripts/speedtest.py --rollback")
+        print("    不想开命令行：把 1-测速.bat 拖进终端窗口，后面补 --rollback 再回车")
+        print("    （Linux / macOS 把 python 换成 python3，.bat 换成 .sh）")
 
     # 凑不够 N 个能用的节点，说明阈值或网络有问题，别让用户自己猜
     if len(t1) + len(t2) < min_good:
