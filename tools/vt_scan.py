@@ -45,10 +45,25 @@ def sha256_of(path):
     return h.hexdigest()
 
 
-def vt_get(key, path):
-    req = urllib.request.Request(VT_BASE + path, headers={"x-apikey": key})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.loads(r.read())
+def vt_get(key, path, tries=3):
+    """查一次文件报告。VirusTotal 偶尔直接掐连接（10054 / SSL EOF），重试几次再认输。
+
+    HTTPError 要原样抛出去——调用方靠 404 判断「库里还没有」，不能当网络错误重试。
+    """
+    last = None
+    for i in range(tries):
+        req = urllib.request.Request(VT_BASE + path, headers={"x-apikey": key})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError:
+            raise
+        except Exception as e:                                     # noqa: BLE001
+            last = e
+            if i + 1 < tries:
+                print("  [重试 %d/%d] %s" % (i + 1, tries, str(e)[:60]))
+                time.sleep(5 * (i + 1))
+    raise last
 
 
 def vt_upload(key, path):
@@ -63,8 +78,19 @@ def vt_upload(key, path):
         VT_BASE + "/files", data=body,
         headers={"x-apikey": key,
                  "Content-Type": "multipart/form-data; boundary=%s" % boundary})
-    with urllib.request.urlopen(req, timeout=300) as r:
-        return json.loads(r.read())
+    last = None
+    for i in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError:
+            raise
+        except Exception as e:                                     # noqa: BLE001
+            last = e
+            if i < 2:
+                print("  [重试上传 %d/3] %s" % (i + 1, str(e)[:60]))
+                time.sleep(5 * (i + 1))
+    raise last
 
 
 def scan(key, path):
