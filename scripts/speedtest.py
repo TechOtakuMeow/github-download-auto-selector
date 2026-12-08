@@ -35,7 +35,7 @@ UA = {"User-Agent": "github-download-auto-selector/speedtest"}
 
 # 版本号写死在这里，测速结果记的就是它。脚本要能独立跑，不依赖 SKILL.md 在不在。
 # 改版本时这里和 SKILL.md 的 version 一起改，发布前 check_release.py 会比对，不一致就拦。
-VERSION = "2.0.0"
+VERSION = "2.0.1"
 
 
 # ---------- 配置 ----------
