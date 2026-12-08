@@ -145,7 +145,7 @@ python3 scripts/speedtest.py        # Windows 把 python3 换成 python
 
 ### 测速素材
 
-`config.ini` 的 `[素材]` 段指定，默认是本仓库自己的 release（约 10.6 MB），每次经 GitHub API 直连解析。
+`config.ini` 的 `[素材]` 段指定，默认取作者另一个项目 `TechOtakuMeow/who-ate-my-rice` 的 release 资产（`*-windows-x64-full.zip`，约 10.6 MB），每次经 GitHub API 直连解析。不用本项目自己的 release——素材要的是一个冷门、大小稳定、作者自己说了算的公开文件。
 
 选它有三个理由：**便于维护**（自己发的 release，命名和留存自己说了算）、**足够小众**（冷门项目没有 CDN 缓存加持，测出来是节点真实速度）、**大小稳定**（十兆出头，流量和时间可预期）。
 
@@ -255,7 +255,7 @@ github-download-auto-selector/
 - 公益节点随时可能挂，同一节点上午 2 MB/s、下午 200 KB/s 都正常，所以要留降级顺序和定期测速。
 - 测速结论只对这台机器、这个网络、这个时段有效，换环境要重测。
 - 阈值设太高会误杀：速率窗口包含 TCP 慢启动，起步慢的好节点会被判 `slow`。
-- 测速素材挂在本仓库的 release 上，那个 release 删了测速就跑不起来（改 `config.ini` 的 `[素材]` 段）。
+- 测速素材挂在作者另一个项目的 release 上，那个 release 删了测速就跑不起来（改 `config.ini` 的 `[素材]` 段）。
 - Windows 包的控制台提示是中文，依赖 GBK（cp936）代码页；非中文区域的 Windows 会显示成乱码。
 
 <details>
