@@ -109,7 +109,7 @@ if ($Unix) {
     }
 } else {
     # 技能包：跟 who-ate-my-rice 的 skill 包同结构——只放助手真正要读要跑的东西。
-    # README 只在仓库里；包里给人的是 0-使用说明.txt（双击就开，不用编辑器）。空用户池不随包。
+    # 仓库里的 README.md 服务 GitHub 页面；包里只放一份很短的 README.txt，指向项目主页。空用户池不随包。
     foreach ($f in @('SKILL.md', 'LICENSE.md', 'config.ini')) {
         Copy-Item (Join-Path $SkillDir $f) (Join-Path $stage $f) -Force
     }

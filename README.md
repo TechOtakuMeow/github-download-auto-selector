@@ -6,16 +6,7 @@ GitHub 下不动的时候，换一个自己测出来还通的加速节点，把�
 
 > A speed-test-driven switcher for slow GitHub downloads. Windows / Linux / macOS, plus a browser userscript and an optional AI skill.
 
-<sub>[更新日志](https://github.com/TechOtakuMeow/github-download-auto-selector/releases)</sub>
-
-## 🤔 我需要吗
-
-| 直连情况 | 建议 |
-| --- | --- |
-| 能下，而且稳定在 200 KB/s 以上 | 不需要，换节点只会更慢 |
-| 点开 5 秒没反应 / SSL 报错 / 403 | 用 |
-| 能下，但一直低于 200 KB/s | 用 |
-| 下到一半断、clone 卡住不动 | 用 |
+<sub>[下载最新版](https://github.com/TechOtakuMeow/github-download-auto-selector/releases/latest) · [更新日志](https://github.com/TechOtakuMeow/github-download-auto-selector/releases)</sub>
 
 ## 📦 下载哪个
 
@@ -24,9 +15,13 @@ GitHub 下不动的时候，换一个自己测出来还通的加速节点，把�
 | Windows | `-windows-x64-full.zip` | 自带解释器，解压约 25 MB，不用装 Python |
 | Windows，本来就有 Python 3.8+ | `-windows-x64-lite.zip` | 体积小得多 |
 | macOS / Linux | `-unix.tar.gz` | 需要 python3.8+ |
-| 想交给 AI 助手 | `-skill-<版本>.zip` | 装进 skills 目录，见「用 AI 助手」 |
+| 想交给 AI 助手 | `-skill-<版本>.zip` | SkillHub 过审版，功能是残的，见下方说明 |
 
 四份用的是同一套代码，装一个就够，混装也不冲突。
+
+**`-skill-<版本>.zip` 是 SkillHub 的过审版本，功能是残的。** SkillHub 的安全审核严格，定时、本地服务、浏览器脚本这几样都过不了，包里只剩规则文件和测速脚本。它只服务一种人：懒得动手、平时也不在浏览器里逛 GitHub，只想把活儿丢给 AI。
+
+**其他三个包已经带完整了**——`SKILL.md` 加全部脚本，把文件夹丢给助手就能用，不用再单独下这一份。它挂在 GitHub 上主要是个展示位，也方便从 SkillHub 过来的用户直接拿完整版。
 
 ## 🚀 三步上手
 
