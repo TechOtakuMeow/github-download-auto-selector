@@ -204,8 +204,15 @@ def main():
     ap.add_argument("--repo", help="owner/name，默认取 GITHUB_REPOSITORY 或 git remote")
     args = ap.parse_args()
 
+    # 油猴脚本也是发布资产，而且是唯一会被注入页面的文件，必须一起扫
     files = sorted(os.path.join(args.dir, f) for f in os.listdir(args.dir)
-                   if f.endswith((".zip", ".tar.gz")))
+                   if f.endswith((".zip", ".tar.gz", ".user.js")))
+    # 油猴脚本是单独资产，平时不在 dist 里，直接按仓库路径补，别指望手工拷
+    us = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      "userscript", "github-enhance.user.js")
+    if os.path.exists(us) and us not in files:
+        files.append(us)
+        files.sort()
     if not files:
         print("没有待扫描的包")
         return 0
@@ -214,7 +221,7 @@ def main():
     if not key or args.dry_run:
         rows = [(os.path.basename(f), sha256_of(f), "（dry-run 未提交）") for f in files]
         print(build_block(rows, fetch_skillhub_reports(SKILLHUB_SLUG, args.tag),
-                          "github-download-auto-selector-%s.zip" % args.tag.lstrip("v")))
+                          "github-download-auto-selector-skill-%s.zip" % args.tag.lstrip("v")))
         return 0
 
     rows = []
@@ -246,7 +253,7 @@ def main():
         rows = fixed
 
     skill_rows = fetch_skillhub_reports(SKILLHUB_SLUG, args.tag)
-    skill_zip = "github-download-auto-selector-%s.zip" % args.tag.lstrip("v")
+    skill_zip = "github-download-auto-selector-skill-%s.zip" % args.tag.lstrip("v")
     block = build_block(rows, skill_rows, skill_zip)
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     if not token:                     # 本地手动跑时用个人令牌，CI 里走 GITHUB_TOKEN
