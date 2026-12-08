@@ -298,6 +298,10 @@ def sample_round(url, timeout, limit_kbps, speed_time, sample_bytes, stall_sec, 
     try:
         # 读超时用 stall_sec：链路上超过这么久没有新数据就断，不硬等全局超时
         with urllib.request.urlopen(req, timeout=max(stall_sec, 2)) as r:
+            ctype = (r.headers.get("Content-Type") or "").lower()
+            if ctype.startswith("text/") or "html" in ctype:
+                # 节点拿错误页凑数时，几千字节的 HTML 会被算成「飞快的节点」
+                return ("fail", "html_page", 0, 0, 0)
             while sample_bytes <= 0 or got < sample_bytes:
                 chunk = r.read(CHUNK)
                 if not chunk:
@@ -306,6 +310,8 @@ def sample_round(url, timeout, limit_kbps, speed_time, sample_bytes, stall_sec, 
                 if ttfb is None:
                     ttfb = now - t0
                     t_first = now
+                    if chunk.lstrip()[:1] == b"<":
+                        return ("fail", "html_page", 0, 0, len(chunk))
                 got += len(chunk)
                 if now - t0 > timeout:
                     return ("fail", "timeout", seen(), 0, got)
