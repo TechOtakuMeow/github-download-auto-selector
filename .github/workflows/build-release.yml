@@ -1,6 +1,8 @@
 name: build-release
 
-# 打 tag 时出全套产物并挂到 Release；也可在 Actions 页面手动试构建。
+# 发行包的唯一出口：推 tag 就打包、建 Release、挂资产。本地不再手工打人用包。
+# 技能包例外——它必须与 SkillHub 送审那份字节一致，只能本地装配后随快照上传，
+# 这个工作流只验证它能装配出来，不往 Release 上放。
 # 三份人用包都在 windows-latest 上打：打包器是 PowerShell 脚本，tar.gz 由
 # tools/make_tar.py 生成（它会保住 .sh 的执行位和 LF），跟维护者本机一致。
 on:
@@ -135,6 +137,8 @@ jobs:
       # 同名资产 softprops 会覆盖，不删旧 Release。
       - uses: softprops/action-gh-release@v2
         with:
+          # 正文就是仓库里的发布说明，tag 名对上文件名
+          body_path: docs/releases/${{ github.ref_name }}.md
           files: |
             release/*-windows-x64-lite.zip
             release/*-windows-x64-full.zip

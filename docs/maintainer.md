@@ -36,7 +36,7 @@ dist/   .cache/        打包产物与嵌入式 Python 缓存（不进仓库）
 
 ## 📦 打包
 
-人用包走 `tools/build_package.ps1`：直接拷 `node-pool.json`（它就是发行版用的那份），再检查被标记域名 0 命中、无 `last_*` 字段、无空用户池、无调度命令字面量、py 不带 BOM、bat 编码合规，任一项不过直接中止。
+人用包只从 CI 出（推 tag 触发），本地不手工打。CI 跑的也是 `tools/build_package.ps1`：直接拷 `node-pool.json`（它就是发行版用的那份），再检查被标记域名 0 命中、无 `last_*` 字段、无空用户池、无调度命令字面量、py 不带 BOM、bat 编码合规，任一项不过直接中止。
 
 SkillHub 的技能包走 `python tools/build_skill_package.py`：上架清单（`INCLUDE` / `DATA`）写在脚本头部，只有 `speedtest.py` 与 `config.ini`、`node-pool.json` 进包；`install_schedule.py`（调 schtasks，逐文件扫描判高危）和 `serve_result.py`（起本地端口）只进 GitHub 包。发版时加 `--install` 把装配好的技能复制到 `~/.workbuddy/skills/`。
 
