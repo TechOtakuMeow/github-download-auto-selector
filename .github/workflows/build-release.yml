@@ -1,0 +1,145 @@
+name: build-release
+
+# 打 tag 时出全套产物并挂到 Release；也可在 Actions 页面手动试构建。
+# 三份人用包都在 windows-latest 上打：打包器是 PowerShell 脚本，tar.gz 由
+# tools/make_tar.py 生成（它会保住 .sh 的执行位和 LF），跟维护者本机一致。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # ---------- 三份人用包 ----------
+  packages:
+    name: packages
+    runs-on: windows-latest
+    env:
+      # runner 默认 cp1252，脚本里的中文输出会炸；显式切成 UTF-8
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 打三个包（完整版 / 轻量版 / unix）
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./tools/build_package.ps1 -Bundle
+          ./tools/build_package.ps1 -Portable
+          ./tools/build_package.ps1 -Unix
+
+      - name: 冒烟测试（包内脚本能起来）
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lite = Get-ChildItem dist -Filter '*-lite.zip' | Select-Object -First 1
+          if (-not $lite) { throw '没有找到轻量版 zip' }
+          Expand-Archive -Path $lite.FullName -DestinationPath smoke -Force
+          $dir = Get-ChildItem smoke -Directory | Select-Object -First 1
+
+          Push-Location $dir.FullName
+          & python scripts/speedtest.py --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw '包内测速脚本起不来' }
+          Pop-Location
+
+          # 完整版自带解释器，必须能跑内置池之外的依赖（tomllib 之类用不上，
+          # 这里只确认解释器真的在、且能执行包里的脚本）
+          $full = Get-ChildItem dist -Filter '*-full.zip' | Select-Object -First 1
+          if (-not $full) { throw '没有找到完整版 zip' }
+          Expand-Archive -Path $full.FullName -DestinationPath smoke2 -Force
+          $dir2 = Get-ChildItem smoke2 -Directory | Select-Object -First 1
+          $py = Join-Path $dir2.FullName 'python\python.exe'
+          if (-not (Test-Path $py)) { throw '完整版里没有 python.exe' }
+          & $py (Join-Path $dir2.FullName 'scripts\speedtest.py') --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw '完整版自带解释器跑不了脚本' }
+          Write-Host '三份包冒烟通过'
+
+      - name: 单独资产（浏览器脚本）
+        shell: pwsh
+        run: |
+          Copy-Item userscript/github-enhance.user.js dist/ -Force
+          Get-Item dist/github-enhance.user.js | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.user.js
+          if-no-files-found: error
+
+  # ---------- 技能包（只做装配验证，不上 Release）----------
+  # Release 里的技能包必须与 SkillHub 送审那份字节一致，跨平台重装的 zip 做不到，
+  # 所以由维护者用 releases/submitted/ 的快照手工上传。这里只验证能装配出来。
+  skill:
+    name: skill
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 校验 tag 与文件里的版本号
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          python tools/check_release.py --version "$VER" --versions-only
+
+      - name: 装配技能包
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          # 手动触发时 GITHUB_REF_NAME 是分支名，不是版本号；交给脚本读 SKILL.md
+          if [[ ! "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VER=""; fi
+          python tools/build_skill_package.py --version "$VER" --out dist
+          ls -lh dist/*-skill-*.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skill
+          path: dist/*-skill-*.zip
+          if-no-files-found: error
+
+  # ---------- 汇总挂到 Release ----------
+  publish:
+    name: publish
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [packages]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+
+      - name: 整理产物
+        run: |
+          mkdir -p release
+          find assets/packages -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.user.js' \) -exec cp {} release/ \;
+          ls -lh release
+          # 一个 Windows 包都没有就别发，免得发出个空 Release
+          test -n "$(ls release/*windows-x64-lite.zip 2>/dev/null)" || { echo '没有 Windows 产物，终止发布'; exit 1; }
+
+      # 资产列表按上传顺序排，这里按「轻量 → 完整 → unix → 油猴」写死，
+      # 页面上就是这个顺序。技能包不在这里发，见上面 skill job 的说明。
+      # 同名资产 softprops 会覆盖，不删旧 Release。
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/*-windows-x64-lite.zip
+            release/*-windows-x64-full.zip
+            release/*-unix.tar.gz
+            release/*.user.js
+          fail_on_unmatched_files: false
+          draft: false
+          generate_release_notes: false

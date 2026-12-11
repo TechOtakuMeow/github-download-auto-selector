@@ -6,10 +6,10 @@
 
 """定时测速：Windows 用 schtasks，Linux / macOS 用 crontab。三个平台同一支脚本。
 
-    python3 scripts/install_schedule.py                    # 只看计划，不动系统
-    python3 scripts/install_schedule.py --yes              # 真的注册：每周日 03:00
-    python3 scripts/install_schedule.py --day 1 --time 04:30 --yes
-    python3 scripts/install_schedule.py --remove --yes     # 删掉
+    python3 src/install_schedule.py                    # 只看计划，不动系统
+    python3 src/install_schedule.py --yes              # 真的注册：每周日 03:00
+    python3 src/install_schedule.py --day 1 --time 04:30 --yes
+    python3 src/install_schedule.py --remove --yes     # 删掉
 
 不带 --yes 永远只打印。改用户机器的事，应该用户自己点头。
 """
@@ -27,9 +27,23 @@ WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
 IS_WIN = os.name == "nt"
 
 
+def tool_root():
+    """数据文件（config.ini / 池子 / 测速结果）所在目录。
+
+    源码布局是 src/（与脚本同层）；包内布局是脚本目录的上一级
+    （脚本在 scripts/ 里，数据放在用户看得见的包根）。两处都认。
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    for cand in (here, os.path.dirname(here)):
+        if os.path.isfile(os.path.join(cand, "config.ini")):
+            return cand
+    return here
+
+
 def build_cmd(root, max_nodes, rounds):
     py = sys.executable or ("python" if IS_WIN else "python3")
-    script = os.path.join(root, "scripts", "speedtest.py")
+    # 测速脚本永远和本文件同目录：仓库里在 src/，包里在 scripts/
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "speedtest.py")
     cmd = [py, script, "--rounds", str(rounds), "--quiet", "--yes"]
     if max_nodes > 0:
         cmd[2:2] = ["--max-nodes", str(max_nodes)]
@@ -150,7 +164,7 @@ def nix_install(root, day, hour, minute, max_nodes, rounds, yes, remove, every_d
 
 def main():
     ap = argparse.ArgumentParser(description="注册 / 删除定时测速")
-    ap.add_argument("--skill-dir", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    ap.add_argument("--skill-dir", default=tool_root())
     ap.add_argument("--every-days", type=int, default=7,
                     help="每隔几天跑一次，默认 7；填 1 就是每天")
     ap.add_argument("--day", type=int, default=0, help="仅 --every-days 7 时生效：0=周日 … 6=周六")
@@ -193,7 +207,7 @@ def main():
 
     print()
     print("计划：%s 跑一次" % when)
-    print("  脚本：%s" % os.path.join(root, "scripts", "speedtest.py"))
+    print("  脚本：%s" % os.path.join(os.path.dirname(os.path.abspath(__file__)), "speedtest.py"))
     print("  范围：%s × %d 轮，约 %d MB" % (scope, a.rounds, est))
     print("  平台：%s" % ("Windows 计划任务（schtasks）" if IS_WIN else "crontab"))
     print()

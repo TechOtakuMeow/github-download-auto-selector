@@ -15,7 +15,7 @@ speedtest-result.json
 speedtest-result.json.bak
 
 # 打包用的缓存（嵌入式 Python 等，十几 MB，不进仓库）
-tools/cache/
+.cache/
 
 # Python 字节码
 __pycache__/
@@ -26,10 +26,5 @@ __pycache__/
 *.log
 *.tmp
 
-# 我们自己的用户池：含未过审节点，不进仓库
+# 用户自己的节点池：含未过审节点，不进仓库
 node-pool.user.json
-
-# 根目录下的双击入口：和 portable/ 里那几个是同一份，只为在本机开发时直接双击用。
-# 仓库里的正本在 portable/（打包时拷进去），不要在这里改。
-/*.bat
-/0-使用说明.txt

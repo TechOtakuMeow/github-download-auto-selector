@@ -4,7 +4,7 @@ slug: github-download-auto-selector
 displayName: GitHub下载幻镜
 display_name: GitHub下载幻镜
 display_name_en: GitHub Download Auto Selector
-version: 2.0.1
+version: 2.0.2
 license: GPL-3.0
 description: |
   GitHub 下载 / clone 加速。直连不通或过慢时，改用第三方加速节点前缀重试。
@@ -162,12 +162,12 @@ speedtest.py
 
 ## 📤 跑完得到什么
 
-**一个文件：`speedtest-result.json`**，写在项目根目录。skill 和浏览器脚本读的都是它。
+**一个文件：`speedtest-result.json`**，和 `config.ini` 放同一层（技能的根目录）。skill 和浏览器脚本读的都是它。
 
 ```json
 {
   "schema": 1,
-  "version": "2.0.1",
+  "version": "2.0.2",
   "measuredAt": "2026-12-06T23:10:00+0800",
   "source": "speedtest.py",
   "testFile": { "url": "...", "size": 11101286 },

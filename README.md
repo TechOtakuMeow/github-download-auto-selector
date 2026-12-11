@@ -85,7 +85,7 @@ Release 资产、源码 zip、raw 文件、`git clone` 都这么拼：整条原�
 | Cursor | `~/.cursor/skills/github-download-auto-selector/` |
 | OpenClaw | `<workspace>/skills/github-download-auto-selector/` |
 
-装完重启一次会话才生效。
+发行包和仓库里都带 `install.py`：`python install.py` 会探测本机装了哪些 agent，逐个问你要不要装。装完重启一次会话才生效。
 
 ## 🤖 自动跑起来
 
@@ -162,7 +162,31 @@ schtasks /Delete /TN GitHubDownloadSelector-Speedtest /F   # Windows
 - [XIU2/UserScript](https://github.com/XIU2/UserScript)（GPL-3.0）——国内 GitHub 加速起步最早的项目，思路受它启发，**没有使用它的代码**；池子里的 `gh.h233.eu.org` 用 `note` 标了出处。
 - [github.qqday.com](https://github.qqday.com) 实时测速榜、[weekoo2025/Ghproxy](https://github.com/weekoo2025/Ghproxy) 等自动更新仓库——补充候选域名，再逐个实测。
 
-速度数据全部由 `scripts/speedtest.py` 在本机实测产生，不引用任何第三方的测速结论。
+速度数据全部由 `speedtest.py` 在本机实测产生，不引用任何第三方的测速结论。
+
+## 📁 目录结构
+
+GitHub 仓库是完整项目；SkillHub 上架的只是其中一个子集（只读文件、不发系统命令的那部分）。代码只有一份，住在 `src/`；技能包由构建从 `src/` 挑脚本装配，不存第二份。
+
+```
+src/                   全部运行时代码 + 它读的数据
+  speedtest.py         测速本体
+  install_schedule.py  注册定时任务（只进 GitHub 包）
+  serve_result.py      本机结果服务，给浏览器脚本用（只进 GitHub 包）
+  config.ini           测速参数，每项都有注释
+  node-pool.json       内置池
+skill/                 技能源：只放能上架的东西
+  SKILL.md             助手怎么用
+  install.py           装进本机的 agent（复制式）
+packaging/win/         Windows 双击入口（4 个 .bat + _findpy.bat）
+packaging/unix/        Linux / macOS 入口（4 个 .sh + _findpy.sh）
+userscript/            油猴脚本，只进 GitHub 发行包
+tools/                 内部工具：打包、技能装配、发布对账、风格检查、VT 扫描
+docs/                  发布说明与维护笔记
+dist/  .cache/         打包产物、嵌入式 Python 缓存（不进仓库）
+```
+
+发行包里是摊平的：`SKILL.md`、`config.ini`、`node-pool.json`、`scripts/`、`install.py` 和各平台入口放同一层，解压双击就能跑。技能包（SkillHub 那一份）只有 6 个文件：`SKILL.md`、`install.py`、`config.ini`、`node-pool.json`、`LICENSE.txt`、`scripts/speedtest.py`，定时与本地服务不在里面。
 
 ## 📄 License
 

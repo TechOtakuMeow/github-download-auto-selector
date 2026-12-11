@@ -8,6 +8,7 @@
 
     python tools/check_release.py --version 1.0.0
     python tools/check_release.py --version 1.0.0 --fix-hint
+    python tools/check_release.py --version 2.0.2 --versions-only   # CI 里只验三处版本
 
 做三件事：
   1. 从 releases/submitted/MANIFEST.md 找出该版本送审包的 sha256
@@ -55,13 +56,13 @@ def submitted_sha(version):
 def read_versions():
     """三处版本号必须一致：SKILL.md 的 version、speedtest.py 的 VERSION、油猴脚本的 @version。"""
     out = {}
-    skill = os.path.join(ROOT, "SKILL.md")
+    skill = os.path.join(ROOT, "skill", "SKILL.md")
     if os.path.exists(skill):
         for line in open(skill, encoding="utf-8"):
             if line.startswith("version:"):
                 out["SKILL.md"] = line.split(":", 1)[1].strip()
                 break
-    st = os.path.join(ROOT, "scripts", "speedtest.py")
+    st = os.path.join(ROOT, "src", "speedtest.py")
     if os.path.exists(st):
         m = re.search(r'^VERSION\s*=\s*"([^"]+)"', open(st, encoding="utf-8").read(), re.M)
         if m:
@@ -87,7 +88,7 @@ def read_builtin():
 
 
 def read_pool_bases():
-    p = os.path.join(ROOT, "node-pool.json")
+    p = os.path.join(ROOT, "src", "node-pool.json")
     if not os.path.exists(p):
         return None
     d = json.load(open(p, encoding="utf-8"))
@@ -97,6 +98,7 @@ def read_pool_bases():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True)
+    ap.add_argument("--versions-only", action="store_true", help="只校验三处版本号一致，不比对技能包")
     a = ap.parse_args()
 
     ok = True
@@ -116,6 +118,9 @@ def main():
     else:
         print("  [OK]   一致")
     print()
+
+    if a.versions_only:
+        return 0 if ok else 1
 
     # 内置池存在两个地方：node-pool.json（测速读）和脚本里的 BUILTIN（浏览器读）。
     # 脚本要能单独下载使用，所以没法共享一个文件，只能靠这条检查保证同步。
@@ -138,7 +143,7 @@ def main():
 
     pkg = os.path.join(ROOT, SKILL_GLOB.format(a.version))
     if not os.path.exists(pkg):
-        print("[缺少] 技能包不存在：%s\n       先跑 tools\\pack.ps1" % SKILL_GLOB.format(a.version))
+        print("[缺少] 技能包不存在：%s\n       先跑 python tools/build_skill_package.py" % SKILL_GLOB.format(a.version))
         return 1
 
     local = sha256(pkg)
@@ -155,7 +160,7 @@ def main():
     else:
         print("  sha256（送审）：%s" % sub)
         if sub == local:
-            print("  [OK]   与 SkillHub 上那份完全一致，可以直接作为 Release 资产")
+            print("  [OK]   与送审快照一致，上传后用这一份做 Release 资产")
         else:
             print("  [FAIL] 和送审那份不一致 —— GitHub 上必须发同一份内容")
             print("         → 要么重跑 pack 后再送审，要么用送审快照：")

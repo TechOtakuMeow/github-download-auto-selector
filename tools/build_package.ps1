@@ -8,12 +8,13 @@
       所有包  SKILL.md / LICENSE.md / config.ini
               node-pool.json（内置池，直接拷，没有生成脚本）
 
-      技能包  scripts/speedtest.py（只有这个；定时脚本会被判高危，见下）
-
       人用包  scripts/{speedtest,install_schedule,serve_result}.py
-              portable/ 或 unix/ 下的双击入口
+              packaging/win 或 packaging/unix 下的双击入口
               userscript/github-enhance.user.js（脚本自带内置池）
               -Bundle 再加 python/（嵌入式解释器）
+
+      技能包不在这个脚本里打：python tools/build_skill_package.py
+      （定时脚本会被判高危，技能包只带 speedtest.py）
 
       不放    memory/ dist/ archive/ docs/ tools/（全部内部）
               speedtest-result.json（我们的测速结果）
@@ -23,15 +24,17 @@
     不能出现调度命令字面量；py/sh 无 BOM 且 LF；.bat 必须 CRLF + GBK 且不写 chcp；ps1 带 BOM。
 
 .PARAMETER OutFile
-    输出 zip 路径，默认 dist/github-download-auto-selector-<version>.zip。
+    输出路径，默认 <仓库>/dist/github-download-auto-selector-<version>-<平台>.<后缀>。
 
 .EXAMPLE
-    .\pack.ps1
+    .\tools\build_package.ps1 -Portable
+    .\tools\build_package.ps1 -Bundle
+    .\tools\build_package.ps1 -Unix
 #>
 [CmdletBinding()]
 param(
-    [string]$SkillDir,
     [string]$OutFile,
+    [switch]$KeepStage,
     [switch]$Portable,
     [switch]$Bundle,
     [switch]$Unix
@@ -60,20 +63,24 @@ function Resolve-Python {
 }
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 
-if (-not $SkillDir) { $SkillDir = Split-Path -Parent $PSScriptRoot }
+# 仓库根 = tools/ 的上一级。运行时代码与数据住在 src/，说明书住在 skill/。
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$SrcDir = Join-Path $RepoRoot 'src'
+$SkillDir = Join-Path $RepoRoot 'skill'
+if (-not (Test-Path $SrcDir)) { throw "找不到 src/ 目录" }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 # 版本号从 speedtest.py 的 VERSION 读。三处版本（skill / 测速脚本 / 油猴）由
 # check_release.py 校验；这里只是拿它给包命名，不承担「谁是真源」的职责。
-$st = Join-Path $SkillDir 'scripts/speedtest.py'
-if (-not (Test-Path $st)) { throw "找不到 scripts/speedtest.py" }
+$st = Join-Path $SrcDir 'speedtest.py'
+if (-not (Test-Path $st)) { throw "找不到 src/speedtest.py" }
 $version = ''
 foreach ($line in ([System.IO.File]::ReadAllLines($st, [System.Text.Encoding]::UTF8))) {
     if ($line -match '^VERSION\s*=\s*"([^"]+)"') { $version = $Matches[1]; break }
 }
 if (-not $version) { throw "speedtest.py 里没有 VERSION 常量" }
 
-$root = Join-Path $SkillDir 'dist/pack'
+$root = Join-Path $RepoRoot 'dist/pack'
 if (Test-Path $root) { Remove-Item $root -Recurse -Force }
 
 # 解压出来的根目录名跟包名一致：Windows 版的用户会看这个目录
@@ -85,50 +92,41 @@ $stage = Join-Path $root $stageName
 New-Item -ItemType Directory -Path (Join-Path $stage 'scripts') -Force | Out-Null
 
 # 1. 内置池：node-pool.json 本身就是发行版用的那一份，直接拷，不再经过生成脚本
-$srcPool = Join-Path $SkillDir 'node-pool.json'
+$srcPool = Join-Path $SrcDir 'node-pool.json'
 if (-not (Test-Path $srcPool)) { throw "找不到 node-pool.json" }
 Copy-Item $srcPool (Join-Path $stage 'node-pool.json') -Force
 
 # 2. 其余该带的
+# 说明书在 skill/，参数在 src/，协议在仓库根；进包后都摊在同一层
+Copy-Item (Join-Path $SkillDir 'SKILL.md') (Join-Path $stage 'SKILL.md') -Force
+Copy-Item (Join-Path $SrcDir 'config.ini') (Join-Path $stage 'config.ini') -Force
+Copy-Item (Join-Path $RepoRoot 'LICENSE.md') (Join-Path $stage 'LICENSE.md') -Force
+# 跨 agent 安装器：把包里这份技能装进本机的 WorkBuddy / QClaw / Claude Code
+Copy-Item (Join-Path $SkillDir 'install.py') (Join-Path $stage 'install.py') -Force
+
 if ($Unix) {
     # Linux / macOS：.sh 启动器，打包成 tar.gz（zip 存不住可执行位）
-    foreach ($f in @('SKILL.md', 'LICENSE.md', 'config.ini')) {
-        Copy-Item (Join-Path $SkillDir $f) (Join-Path $stage $f) -Force
-    }
-    foreach ($f in (Get-ChildItem (Join-Path $SkillDir 'unix') -File)) {
+    foreach ($f in (Get-ChildItem (Join-Path $RepoRoot 'packaging/unix') -File)) {
         Copy-Item $f.FullName (Join-Path $stage $f.Name) -Force
     }
 } elseif ($Portable -or $Bundle) {
     # Windows 版：给从 GitHub 下载的人。.bat 是双击入口，SkillHub 不收这个扩展名，所以只在这里。
     # 同时带 SKILL.md —— 用户把整个文件夹丢给 AI 助手，助手也能直接用。
-    foreach ($f in @('SKILL.md', 'LICENSE.md', 'config.ini')) {
-        Copy-Item (Join-Path $SkillDir $f) (Join-Path $stage $f) -Force
-    }
-    foreach ($f in (Get-ChildItem (Join-Path $SkillDir 'portable') -File)) {
+    foreach ($f in (Get-ChildItem (Join-Path $RepoRoot 'packaging/win') -File)) {
         Copy-Item $f.FullName (Join-Path $stage $f.Name) -Force
     }
 } else {
-    # 技能包：跟 who-ate-my-rice 的 skill 包同结构——只放助手真正要读要跑的东西。
-    # 仓库里的 README.md 服务 GitHub 页面；包里只放一份很短的 README.txt，指向项目主页。空用户池不随包。
-    foreach ($f in @('SKILL.md', 'LICENSE.md', 'config.ini')) {
-        Copy-Item (Join-Path $SkillDir $f) (Join-Path $stage $f) -Force
-    }
+    throw "技能包不在这里打：python tools/build_skill_package.py --version <版本>"
 }
-# 运行时脚本
-if ($Portable -or $Bundle -or $Unix) {
-    # 人用包：带上定时脚本和本地结果服务（都只服务人/浏览器，不进技能包）
-    foreach ($f in @('speedtest.py', 'install_schedule.py', 'serve_result.py')) {
-        Copy-Item (Join-Path $SkillDir "scripts/$f") (Join-Path $stage "scripts/$f") -Force
-    }
-} else {
-    # 技能包：不带 install_schedule.py —— 它直接调 schtasks / crontab 改系统状态，
-    # 逐文件扫描会判成高危行为，所以定时脚本不进技能包。定时改由助手用系统命令建。
-    Copy-Item (Join-Path $SkillDir 'scripts/speedtest.py') (Join-Path $stage 'scripts/speedtest.py') -Force
+
+# 运行时脚本：人用包带上定时脚本和本地结果服务（都只服务人/浏览器，不进技能包）
+foreach ($f in @('speedtest.py', 'install_schedule.py', 'serve_result.py')) {
+    Copy-Item (Join-Path $SrcDir $f) (Join-Path $stage "scripts/$f") -Force
 }
 
 # 免依赖版：把嵌入式 Python 塞进 python\ ，用户机器上什么都没有也能跑
 if ($Bundle) {
-    $cache = Join-Path $PSScriptRoot 'cache'
+    $cache = Join-Path $RepoRoot '.cache'
     New-Item -ItemType Directory -Path $cache -Force | Out-Null
     $embed = Join-Path $cache 'python-3.13.17-embed-amd64.zip'
     if (-not (Test-Path $embed)) {
@@ -144,7 +142,7 @@ if ($Bundle) {
 # SkillHub 把油猴脚本判成风险（注入页面 / 读本地存储 / 发通知），所以送审包里不放它。
 # 脚本就是仓库里那一份，直接拷——没有构建步骤，版本号和候选清单都在文件自身。
 if ($Portable -or $Bundle -or $Unix) {
-    $srcUs = Join-Path $SkillDir 'userscript/github-enhance.user.js'
+    $srcUs = Join-Path $RepoRoot 'userscript/github-enhance.user.js'
     if (-not (Test-Path $srcUs)) { throw "找不到 userscript/github-enhance.user.js" }
     New-Item -ItemType Directory -Path (Join-Path $stage 'userscript') -Force | Out-Null
     Copy-Item $srcUs (Join-Path $stage 'userscript/github-enhance.user.js') -Force
@@ -211,7 +209,7 @@ if (-not ($Portable -or $Bundle -or $Unix)) {
 
 # 3.1 被标记域名一个都不能出现在内置池里
 # 备忘表只有我们本地有；别人跑 pack 时缺这个文件，给个提示跳过，不阻断
-$denyPath = Join-Path $SkillDir 'docs/blocked-nodes.md'
+$denyPath = Join-Path $RepoRoot 'docs/blocked-nodes.md'
 if (Test-Path $denyPath) {
     $denyText = [System.IO.File]::ReadAllText($denyPath, [System.Text.Encoding]::UTF8)
     $deny = @([regex]::Matches($denyText, 'https?://([a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,})') |
@@ -262,7 +260,7 @@ if (-not $OutFile) {
     } else {
         $name = "dist/github-download-auto-selector-skill-{0}.zip" -f $version
     }
-    $OutFile = Join-Path $SkillDir $name
+    $OutFile = Join-Path $RepoRoot $name
 }
 New-Item -ItemType Directory -Path (Split-Path -Parent $OutFile) -Force | Out-Null
 if (Test-Path $OutFile) { Remove-Item $OutFile -Force }
@@ -277,11 +275,8 @@ if ($Unix) {
     [System.IO.Compression.ZipFile]::CreateFromDirectory($root, $OutFile)
 }
 
-# 容器层有 releases/ 就放一份成品过去（工作目录约定，见 README）
-$releases = Join-Path (Split-Path -Parent $SkillDir) 'releases'
-if (Test-Path $releases) {
-    Copy-Item $OutFile (Join-Path $releases (Split-Path -Leaf $OutFile)) -Force
-}
+# 不再往容器层 releases\ 回写成品（2026-12-11 定：发行包不留本地，GitHub 是唯一归档）。
+# 指纹仍然手工记在 releases/RELEASES.md，上传后删 dist 里的包即可。
 
 $hash = (Get-FileHash $OutFile -Algorithm SHA256).Hash.ToLower()
 $files = @(Get-ChildItem $stage -Recurse -File)
@@ -290,3 +285,10 @@ Write-Host ("发行包：{0}" -f $OutFile)
 Write-Host ("文件 {0} 个，{1:N0} 字节" -f $files.Count, (Get-Item $OutFile).Length)
 Write-Host ("sha256：{0}" -f $hash) -ForegroundColor Green
 $files | ForEach-Object { Write-Host ("  " + $_.FullName.Substring($stage.Length + 1)) }
+
+# 组装目录一套 11 MB 上下（带 python 时更大），留着只会越攒越多。
+# 清理失败不该让已经打好的包算失败，所以只提示。
+if (-not $KeepStage -and (Test-Path $root)) {
+    try { Remove-Item $root -Recurse -Force -ErrorAction Stop }
+    catch { Write-Host "[!] 组装目录没删掉，下次打包开头会覆盖：$root" -ForegroundColor Yellow }
+}

@@ -2,7 +2,7 @@
 // @name         GitHub下载幻镜（Auto Selector）
 // @name:zh-CN   GitHub下载幻镜
 // @namespace    https://github.com/TechOtakuMeow/github-download-auto-selector
-// @version      2.0.1
+// @version      2.0.2
 // @description  在 GitHub 的 Release / Raw / ZIP / Git Clone / 文件列表挂上加速入口，顺序来自你自己跑的测速结果。
 // @author       TechOtakuMeow
 // @license      GPL-3.0
@@ -34,7 +34,7 @@
     const KEY = 'ghAccelData';
     const SCHEMA = 1;
     // 自己的版本，跟 SKILL.md 和 speedtest.py 的 VERSION 保持一致，check_release.py 会校验
-    const SELF_VERSION = "2.0.1";
+    const SELF_VERSION = "2.0.2";
 
     // 内置池：公开、过得了审的公益节点，和根目录的 node-pool.json 是同一份。
     // 没有测速数据时拿它随机挑几个——不保证快，只保证点得动。

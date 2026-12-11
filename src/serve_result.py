@@ -10,9 +10,9 @@
 放在这里而不是塞进 speedtest.py：它只服务于油猴，跟测速本身没关系，
 也不该跟着技能包发到 SkillHub 上去。
 
-    python scripts/serve_result.py            # 默认 8899
-    python scripts/serve_result.py --port 9000
-    python scripts/serve_result.py --show-token
+    python src/serve_result.py            # 默认 8899
+    python src/serve_result.py --port 9000
+    python src/serve_result.py --show-token
 """
 import argparse
 import json
@@ -22,7 +22,20 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def tool_root():
+    """数据文件（config.ini / 池子 / 测速结果）所在目录。
+
+    源码布局是 src/（与脚本同层）；包内布局是脚本目录的上一级
+    （脚本在 scripts/ 里，数据放在用户看得见的包根）。两处都认。
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    for cand in (here, os.path.dirname(here)):
+        if os.path.isfile(os.path.join(cand, "config.ini")):
+            return cand
+    return here
+
+
+ROOT = tool_root()
 RESULT = os.path.join(ROOT, "speedtest-result.json")
 TOKEN_FILE = os.path.join(ROOT, ".serve-token")
 URL_FILE = os.path.join(ROOT, ".serve-url.txt")

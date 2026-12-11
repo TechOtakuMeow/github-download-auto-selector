@@ -35,7 +35,7 @@ UA = {"User-Agent": "github-download-auto-selector/speedtest"}
 
 # 版本号写死在这里，测速结果记的就是它。脚本要能独立跑，不依赖 SKILL.md 在不在。
 # 改版本时这里和 SKILL.md 的 version 一起改，发布前 check_release.py 会比对，不一致就拦。
-VERSION = "2.0.1"
+VERSION = "2.0.2"
 
 
 # ---------- 配置 ----------
@@ -66,6 +66,19 @@ ASSET_DEFAULTS = {
     "pattern": "*-windows-x64-full.zip",
     "fallback_url": "",
 }
+
+
+def tool_root():
+    """数据文件（config.ini / 池子 / 测速结果）所在目录。
+
+    源码布局是 src/（与脚本同层）；包内布局是脚本目录的上一级
+    （脚本在 scripts/ 里，数据放在用户看得见的包根）。两处都认。
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    for cand in (here, os.path.dirname(here)):
+        if os.path.isfile(os.path.join(cand, "config.ini")):
+            return cand
+    return here
 
 
 def load_config(root):
@@ -403,7 +416,7 @@ def measure(node, url, timeout, rounds_, limit_kbps, speed_time, sample_bytes, s
 # ---------- 主流程 ----------
 def main():
     ap = argparse.ArgumentParser(description="GitHub 加速节点测速（跨平台）")
-    ap.add_argument("--skill-dir", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    ap.add_argument("--skill-dir", default=tool_root())
     ap.add_argument("--user-pool", default="node-pool.user.json")
     ap.add_argument("--concurrency", type=int, default=0)
     ap.add_argument("--timeout", type=int, default=0)

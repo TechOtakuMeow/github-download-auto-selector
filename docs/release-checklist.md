@@ -2,7 +2,7 @@
 
 一条规矩先记住：**先上 SkillHub 过安全审核，过了才发 GitHub。** 审核不过就停下，按报告改，用同一个版本号重传。
 
-仓库没有 CI 自动构建，打包、打 tag、建 Release 全在本地手动做，所以闸门只能靠这份清单，别跳步。
+仓库有 CI（`.github/workflows/build-release.yml`）：推 tag 会重打三份人用包并挂 Release。但发版的闸门是 SkillHub 审核，不由 CI 代替；本机仍按下面的顺序走，别跳步。
 
 ## 🧭 顺序
 
@@ -10,12 +10,12 @@
 |---|---|---|
 | 1 | 改完自查，提交推送 | `git push origin main` |
 | 2 | 写发布说明 | `docs/releases/<tag>.md`，跑 github-markdown 技能里的 `scripts/check_md.py`（语法）+ `tools/check_style.py`（风格）。小节固定 `📥 下载` / `▶️ 运行方式` / `🆕 本次更新` / `⚠️ 已知限制` |
-| 3 | 打技能包 | `tools\pack.ps1`，记下输出的 sha256 与字节数 |
+| 3 | 打技能包 | `python tools/build_skill_package.py`，记下输出的 sha256 与字节数 |
 | 4 | **传 SkillHub** | `skillhub publish dist\<包名>.zip --version X.Y.Z --changelog "…"` |
 | 5 | **等审核** | `skillhub.cn/dashboard` → 我的 Skills → 查看原因。云鼎、科恩两家都过才算过 |
 | 6 | 过了才打 tag | `git tag -a vX.Y.Z -m "…"` + `git push origin vX.Y.Z` |
 | 7 | **对账** | `python tools\check_release.py --version X.Y.Z`：本地技能包的 sha256 必须等于 MANIFEST 里送审那份。不一致就停 |
-| 8 | 建 Release、传资产 | 正文用 `docs/releases/<tag>.md`；资产 = 技能包（与 SkillHub 同一份）+ 油猴脚本 + 两个 Windows 包 |
+| 8 | 建 Release、传资产 | 正文用 `docs/releases/<tag>.md`；资产 = 技能包（与 SkillHub 同一份）+ 油猴脚本 + 两个 Windows 包 + unix 包，共五个 |
 | 9 | **跑 VirusTotal** | `python tools/vt_scan.py --dir dist --tag vX.Y.Z`，自动把 VT 结果 + SkillHub 两份报告并成一张表写进 Release 正文 |
 
 第 5 步没过就停。第 9 步不能省——VT 扫描是用户能自己核的唯一凭据。
@@ -46,5 +46,5 @@ python tools/vt_scan.py --dir dist --tag vX.Y.Z --dry-run   # 只看表格，不
 ## 🔒 发布前的三条硬规矩
 
 1. **送审包留快照**：上传 SkillHub 的那份 zip 复制一份到 `releases/submitted/`，sha256 记进 `MANIFEST.md`。审核通过后 GitHub 发的必须是同一份内容，否则「审核通过」对应的不是交付物。
-2. **审核期间不改文件**：从送审到出结果，不动 `node-pool.json`、`SKILL.md`、`scripts/`。改了就得重新送审。
+2. **审核期间不改文件**：从送审到出结果，不动 `src/` 与 `skill/` 里已送审的内容。改了就得重新送审。
 3. **tag 不提前打**：GitHub 上不出现未过审的版本。
