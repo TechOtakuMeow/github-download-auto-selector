@@ -1,10 +1,10 @@
 ---
 name: github-download-auto-selector
 slug: github-download-auto-selector
-displayName: GitHub下载幻镜
-display_name: GitHub下载幻镜
+displayName: GitHub下载幻镜·下载加速·克隆加速·自动加速节点
+display_name: GitHub下载幻镜·下载加速·克隆加速·自动加速节点
 display_name_en: GitHub Download Auto Selector
-version: 2.0.3
+version: 2.0.4
 license: GPL-3.0
 description: |
   GitHub 下载 / clone 加速。直连不通或过慢时，改用第三方加速节点前缀重试。
@@ -177,7 +177,7 @@ speedtest.py
 ```json
 {
   "schema": 1,
-  "version": "2.0.3",
+  "version": "2.0.4",
   "measuredAt": "2026-12-06T23:10:00+0800",
   "source": "speedtest.py",
   "testFile": { "url": "...", "size": 11101286 },

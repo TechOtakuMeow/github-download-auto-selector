@@ -236,7 +236,8 @@ def main():
     # 油猴脚本是单独资产，平时不在 dist 里，直接按仓库路径补，别指望手工拷
     us = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                       "userscript", "github-enhance.user.js")
-    if os.path.exists(us) and us not in files:
+    # 按文件名去重：dist 里已经有同名文件时不再补一份，否则表格会出现两行
+    if os.path.exists(us) and not any(os.path.basename(f) == os.path.basename(us) for f in files):
         files.append(us)
         files.sort()
     if not files:
