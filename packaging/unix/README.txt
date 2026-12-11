@@ -10,7 +10,9 @@ https://github.com/TechOtakuMeow/github-download-auto-selector
   它会先算出大概要下多少流量，输入 Y 回车才开始。
   全部节点跑完一般 3-5 分钟，理论最多约 700 MB，实际会少很多。
 
-  跑完在这个目录里得到  speedtest-result.json ，后面全靠它。
+  跑完得到  speedtest-result.json ，后面全靠它。它不在这个目录里，在：
+    ~/.local/share/github-download-auto-selector/   （macOS 是 ~/Library/Application Support/GitHubDownloadAutoSelector/）
+  测速跑完会把完整路径打出来。升级、换目录都不会弄丢这份结果。
   想调参数（轮数、阈值、并发）改 config.ini，每项都有注释，改完重跑即可。
   提示权限不足的话：chmod +x *.sh
 
@@ -19,7 +21,7 @@ https://github.com/TechOtakuMeow/github-download-auto-selector
   方式 A  浏览器脚本，点按钮就下
     1) 浏览器装 Tampermonkey
     2) 把 userscript/github-enhance.user.js 拖进浏览器，确认安装
-    3) 打开 GitHub 任意页面 → 油猴菜单 →「导入测速结果」→ 选 speedtest-result.json
+    3) 打开 GitHub 任意页面 → 油猴菜单 →「导入测速结果」→ 到上面那个目录里选 speedtest-result.json
     注意：脚本本身不含速度数据。不导入这个文件，它只能从候选里随机挑，按钮上标「未测速」。
 
   方式 B  自己拼地址
@@ -36,13 +38,13 @@ https://github.com/TechOtakuMeow/github-download-auto-selector
 
 三、目录里都是什么
 
-  1-测速.sh             —— 测速，写出 speedtest-result.json
+  1-测速.sh             —— 测速，结果写到 ~/.local/share/github-download-auto-selector/
   2-定时测速.sh         —— 建 crontab 任务，隔几天自动测一次（先打印计划，确认才写）
   3-本地服务.sh         —— 起本机结果服务，浏览器脚本可以自动取最新结果
   4-停止服务.sh         —— 停掉后台的服务
   config.ini            —— 测速参数，每项带注释
   node-pool.json        —— 候选节点清单，想加节点直接往里写
-  speedtest-result.json —— 测速结果，跑完才有
+  speedtest-result.json —— 测速结果，跑完才有；在数据目录，不在这里
   scripts/              —— 测速、定时、本地服务的脚本
   userscript/           —— 浏览器脚本，Tampermonkey 用
   SKILL.md              —— 给 AI 助手看的规则，不装助手用不上

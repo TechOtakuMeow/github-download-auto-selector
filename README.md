@@ -29,7 +29,15 @@ GitHub 下不动的时候，换一个自己测出来还通的加速节点，把�
 
 全部节点跑完一般 3–5 分钟，理论最多约 700 MB，实际会少很多：连不上的根本不下载，慢的会被提前掐断。
 
-跑完在解压出来的文件夹里得到 `speedtest-result.json`，后面全靠它。
+跑完得到 `speedtest-result.json`，后面全靠它。它放在你的用户目录，不跟解压出来的文件夹走：
+
+| 系统 | 位置 |
+| --- | --- |
+| Windows | `C:\Users\你的用户名\GitHubDownloadAutoSelector\` |
+| macOS | `~/Library/Application Support/GitHubDownloadAutoSelector/` |
+| Linux | `~/.local/share/github-download-auto-selector/` |
+
+测速跑完会把完整路径打出来，照那个找就行。这样升级、换目录、同一台机器装多份，用的都是同一份结果。
 
 **2. 用起来。** 两个办法，挑一个：
 
@@ -55,7 +63,7 @@ Release 资产、源码 zip、raw 文件、`git clone` 都这么拼：整条原�
 1. 浏览器装 Tampermonkey。
 2. 把 `github-enhance.user.js` 拖进去确认安装（发行包的 `userscript/` 里有；也可以从 Release 单独下脚本，但下面第 3、4 步不能省）。
 3. 跑一次测速，拿到 `speedtest-result.json`。
-4. 打开 GitHub 任意页面 → 油猴菜单 →「📥 导入测速结果」→ 选那个文件。
+4. 打开 GitHub 任意页面 → 油猴菜单 →「📥 导入测速结果」→ 到用户目录的 `GitHubDownloadAutoSelector` 文件夹里选那个文件。
 5. 菜单里「ℹ️ 当前数据」能看到上次测速是多久以前。
 
 导入之后，这些位置会多出加速入口，菜单里能逐个关掉：
@@ -142,7 +150,7 @@ schtasks /Delete /TN GitHubDownloadSelector-Speedtest /F   # Windows
 ## 🔒 安全与隐私
 
 - **读什么**：`node-pool.json` 的节点列表、`config.ini` 的参数，以及测速时从 GitHub API 直连拿的 release 元信息。
-- **写什么**：只写 `speedtest-result.json`，覆盖上一次。**池子一律不动。**
+- **写什么**：只往用户目录写 `speedtest-result.json`，覆盖上一次。**池子一律不动。**
 - **不碰**：不改系统代理、不改 hosts、不改环境变量。注册计划任务是唯一会动系统的功能，而且要你显式确认。
 - **不收集**：没有账号、没有上报、没有统计。测速就是往候选节点下一次公开文件。
 

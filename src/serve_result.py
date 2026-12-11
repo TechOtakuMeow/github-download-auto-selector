@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 def tool_root():
-    """数据文件（config.ini / 池子 / 测速结果）所在目录。
+    """程序数据（config.ini / 池子）所在目录。
 
     源码布局是 src/（与脚本同层）；包内布局是脚本目录的上一级
     （脚本在 scripts/ 里，数据放在用户看得见的包根）。两处都认。
@@ -35,8 +35,36 @@ def tool_root():
     return here
 
 
+APP_DIR = "GitHubDownloadAutoSelector"
+
+
+def result_dir():
+    """测速结果的固定位置，和 speedtest.py 保持一致（详见那边的注释）。"""
+    override = os.environ.get("GH_ACCEL_RESULT_DIR")
+    if override:
+        return os.path.abspath(override)
+    home = os.path.expanduser("~")
+    if os.name == "nt":
+        return os.path.join(home, APP_DIR)
+    if sys.platform == "darwin":
+        return os.path.join(home, "Library", "Application Support", APP_DIR)
+    return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"),
+                        "github-download-auto-selector")
+
+
+def result_path():
+    """新位置优先；还没迁移过就读安装目录里的旧文件。"""
+    p = os.path.join(result_dir(), "speedtest-result.json")
+    if os.path.exists(p):
+        return p
+    old = os.path.join(tool_root(), "speedtest-result.json")
+    if os.path.exists(old):
+        return old
+    return p
+
+
 ROOT = tool_root()
-RESULT = os.path.join(ROOT, "speedtest-result.json")
+RESULT = result_path()
 TOKEN_FILE = os.path.join(ROOT, ".serve-token")
 URL_FILE = os.path.join(ROOT, ".serve-url.txt")
 DEFAULT_PORT = 8899

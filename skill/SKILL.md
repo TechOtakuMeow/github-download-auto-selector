@@ -4,7 +4,7 @@ slug: github-download-auto-selector
 displayName: GitHub下载幻镜
 display_name: GitHub下载幻镜
 display_name_en: GitHub Download Auto Selector
-version: 2.0.2
+version: 2.0.3
 license: GPL-3.0
 description: |
   GitHub 下载 / clone 加速。直连不通或过慢时，改用第三方加速节点前缀重试。
@@ -64,7 +64,7 @@ base 从 `node-pool.json` 读，不要自己拼或猜。
 **候选清单和测速结果是两个文件，各管一件事。**
 
 - `node-pool.json` 只存候选：`base`，外加可选的 `region`、`style`（非标准拼法时才有）、`note`。显示名由 `base` 去掉协议和结尾斜杠得来，不另存。运行时不会被改。
-- `speedtest-result.json` 存测速结果：跑过才有，第一次测速前根本不存在。**选节点只看它。**
+- `speedtest-result.json` 存测速结果：跑过才有，第一次测速前根本不存在。**选节点只看它。** 位置固定在用户目录，见「跑完得到什么」。
 
 节点快慢取决于用户所在的网络、运营商、时段，同一天能差几倍，所以结果只能现场测。
 
@@ -162,12 +162,22 @@ speedtest.py
 
 ## 📤 跑完得到什么
 
-**一个文件：`speedtest-result.json`**，和 `config.ini` 放同一层（技能的根目录）。skill 和浏览器脚本读的都是它。
+**一个文件：`speedtest-result.json`**，固定在用户目录，不跟安装目录走：
+
+| 系统 | 位置 |
+| --- | --- |
+| Windows | `%USERPROFILE%\GitHubDownloadAutoSelector\` |
+| macOS | `~/Library/Application Support/GitHubDownloadAutoSelector/` |
+| Linux | `~/.local/share/github-download-auto-selector/` |
+
+同一台机器装了几份（技能 + GitHub 发行包）都读写这一份，换目录、升级都不丢。老版本把结果写在安装目录，新版第一次跑会自动搬过来。
+
+**不要猜路径**：跑完测速时 `speedtest.py` 会打印结果的完整路径，以它为准。环境变量 `GH_ACCEL_RESULT_DIR` 可以改位置，只在用户明确要求时用。
 
 ```json
 {
   "schema": 1,
-  "version": "2.0.2",
+  "version": "2.0.3",
   "measuredAt": "2026-12-06T23:10:00+0800",
   "source": "speedtest.py",
   "testFile": { "url": "...", "size": 11101286 },
@@ -192,9 +202,9 @@ speedtest.py
 怎么用，按场景分：
 
 - **接着下文件**：按上一节「怎么挑」，从 `T1` 随机取一个 `base` 拼到原始 URL 前面。
-- **用户在浏览器里点下载**：让他把 `speedtest-result.json` 导入油猴脚本（GitHub 页面 → 图标 → 「导入测速结果」→ 选文件）。脚本每次刷新会从 T1 随机换一批。
+- **用户在浏览器里点下载**：让他把 `speedtest-result.json` 导入油猴脚本（GitHub 页面 → 图标 → 「导入测速结果」→ 打开用户目录下的 `GitHubDownloadAutoSelector` 文件夹选它）。脚本每次刷新会从 T1 随机换一批。
 - **想看看这次怎么样**：读 `summary` 的四个档位计数，或翻 `nodes` 里的 `tier` 和 `error`。
-- **没有这个文件**：没测过。别猜顺序，先跑测速。
+- **没有这个文件**：先按上面的固定位置找，找不到才是真没测过。别猜顺序，让用户先跑一次测速。
 
 控制台也会打一份：阶段 1 探连通性、阶段 2 逐个报进度（`OK 2100 KB/s` / `SLOW 低于 150 KB/s` / `FAIL timeout`），最后分档列出 T1 与 T2 的名单。
 
@@ -227,7 +237,7 @@ speedtest.py
 | `node-pool.json` | 候选清单，随包。`base` 必有，`region` / `style` / `note` 按需 | 维护者构建；**运行时不动它** |
 | `node-pool.user.json` | 用户自己的候选，**不随包**。要给特定项目加节点时新建，结构同内置池 | 用户 |
 | `config.ini` | 测速参数：轮数、并发、阈值、分级基准、素材地址 | 用户改；注释写清了每一项 |
-| `speedtest-result.json` | 测速结果，跑过才有 | `speedtest.py`，每次覆盖 |
+| `speedtest-result.json` | 测速结果，跑过才有，固定在用户目录（见「跑完得到什么」） | `speedtest.py`，每次覆盖 |
 
 - 候选和结果是两回事：池子是「有哪些」，结果文件是「现在哪个能用」。混在一起的话，下次测速前就分不清哪条数据是新的。
 - 加自己的节点：新建 `node-pool.user.json`，`{"nodes":[{"base":"https://.../"}]}`，`base` 必须是带结尾斜杠的站根地址。存在就合并进候选，不存在就跳过。

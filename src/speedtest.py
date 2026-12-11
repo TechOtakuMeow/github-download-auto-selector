@@ -6,6 +6,7 @@
 
 """测速：把「现在哪个节点能用、多快」写成 speedtest-result.json。
 
+结果写在固定位置（见 result_dir），同一台机器装几份都共用这一份，和安装目录无关。
 只读两个池：内置池 node-pool.json（随包）和用户池 node-pool.user.json（默认没有，用户自己建）。
 测速结果不写回池子——池子是静态候选，结果是临时状态，混在一起就分不清哪条是新的。
 
@@ -35,7 +36,7 @@ UA = {"User-Agent": "github-download-auto-selector/speedtest"}
 
 # 版本号写死在这里，测速结果记的就是它。脚本要能独立跑，不依赖 SKILL.md 在不在。
 # 改版本时这里和 SKILL.md 的 version 一起改，发布前 check_release.py 会比对，不一致就拦。
-VERSION = "2.0.2"
+VERSION = "2.0.3"
 
 
 # ---------- 配置 ----------
@@ -69,7 +70,7 @@ ASSET_DEFAULTS = {
 
 
 def tool_root():
-    """数据文件（config.ini / 池子 / 测速结果）所在目录。
+    """数据文件（config.ini / 池子）所在目录。
 
     源码布局是 src/（与脚本同层）；包内布局是脚本目录的上一级
     （脚本在 scripts/ 里，数据放在用户看得见的包根）。两处都认。
@@ -79,6 +80,50 @@ def tool_root():
         if os.path.isfile(os.path.join(cand, "config.ini")):
             return cand
     return here
+
+
+APP_DIR = "GitHubDownloadAutoSelector"
+
+
+def result_dir():
+    """测速结果放哪：固定位置，跟装在哪无关。
+
+    同一台机器装了几份（技能 + GitHub 包）都读写这一份；换目录、升级都不丢。
+        Windows  %USERPROFILE%\\GitHubDownloadAutoSelector\\
+        macOS    ~/Library/Application Support/GitHubDownloadAutoSelector/
+        Linux    $XDG_DATA_HOME（默认 ~/.local/share）/github-download-auto-selector/
+    环境变量 GH_ACCEL_RESULT_DIR 可以覆盖，留给测试和特殊布局。
+    """
+    override = os.environ.get("GH_ACCEL_RESULT_DIR")
+    if override:
+        return os.path.abspath(override)
+    home = os.path.expanduser("~")
+    if os.name == "nt":
+        return os.path.join(home, APP_DIR)
+    if sys.platform == "darwin":
+        return os.path.join(home, "Library", "Application Support", APP_DIR)
+    return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"),
+                        "github-download-auto-selector")
+
+
+def resolve_result(root):
+    """结果文件路径。新位置没有、安装目录里有时，把旧的搬过来。
+
+    老版本把结果写在安装目录，升级后第一次跑时迁移一次。新位置建不出来
+    （只读盘、权限不对）就退回安装目录，别让测速本身失败。
+    """
+    path = os.path.join(result_dir(), "speedtest-result.json")
+    old = os.path.join(root, "speedtest-result.json")
+    if os.path.exists(path) or not os.path.exists(old):
+        return path
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        shutil.copy2(old, path)
+        print("已把测速结果迁到 %s（以后所有安装共用这一份）" % path)
+        return path
+    except OSError as e:
+        print("[!] 结果目录用不了（%s），这次仍写在 %s" % (e, old))
+        return old
 
 
 def load_config(root):
@@ -465,7 +510,7 @@ def main():
     baseline_rank = max(1, cfg["baseline_rank"])
     t1_percent = cfg["t1_percent"]
     t4_floor = cfg["t4_floor_kbps"]
-    result_path = os.path.join(root, "speedtest-result.json")
+    result_path = resolve_result(root)
     bak_path = result_path + ".bak"
 
     if a.rollback:
@@ -762,6 +807,10 @@ def main():
         "nodes": graded,
     }
     # 覆盖前先留一份备份：只留最近一次，不堆积
+    try:
+        os.makedirs(os.path.dirname(result_path), exist_ok=True)
+    except OSError as e:
+        raise SystemExit("结果目录建不了：%s（%s）" % (os.path.dirname(result_path), e))
     had_old = os.path.exists(result_path)
     if had_old:
         shutil.copy2(result_path, bak_path)

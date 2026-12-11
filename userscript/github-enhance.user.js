@@ -2,7 +2,7 @@
 // @name         GitHub下载幻镜（Auto Selector）
 // @name:zh-CN   GitHub下载幻镜
 // @namespace    https://github.com/TechOtakuMeow/github-download-auto-selector
-// @version      2.0.2
+// @version      2.0.3
 // @description  在 GitHub 的 Release / Raw / ZIP / Git Clone / 文件列表挂上加速入口，顺序来自你自己跑的测速结果。
 // @author       TechOtakuMeow
 // @license      GPL-3.0
@@ -34,7 +34,7 @@
     const KEY = 'ghAccelData';
     const SCHEMA = 1;
     // 自己的版本，跟 SKILL.md 和 speedtest.py 的 VERSION 保持一致，check_release.py 会校验
-    const SELF_VERSION = "2.0.2";
+    const SELF_VERSION = "2.0.3";
 
     // 内置池：公开、过得了审的公益节点，和根目录的 node-pool.json 是同一份。
     // 没有测速数据时拿它随机挑几个——不保证快，只保证点得动。
@@ -350,7 +350,7 @@
 
     // 怎么测速：只在用户主动点菜单时给一行指路，不再自动弹窗
     const HOWTO = '测速：双击 1-测速.bat（命令行 python3 scripts/speedtest.py）\n' +
-        '跑完点油猴图标 → 「📥 导入测速结果」→ 选 speedtest-result.json';
+        '跑完点油猴图标 → 「📥 导入测速结果」→ 打开用户目录的 GitHubDownloadAutoSelector 文件夹，选 speedtest-result.json';
     const PROJECT = 'https://github.com/TechOtakuMeow/github-download-auto-selector';
 
     // 速度数据是快照，节点死没死脚本不知道 —— 这层警告必须一直在
@@ -711,7 +711,7 @@
                     '。\n两边版本对不上：把项目和油猴脚本都升到最新版，再重测一次。');
             }
             throw new Error('这个文件不是测速结果：里面没有带 https 地址的节点列表。\n' +
-                '要的是测速目录下的 speedtest-result.json。\n' +
+                '要的是用户目录 GitHubDownloadAutoSelector 文件夹里的 speedtest-result.json。\n' +
                 '如果确实是刚测的，先确认油猴脚本（' + selfVersion() + '）和测速脚本是同一版本。');
         }
         return d;
@@ -763,7 +763,7 @@
         box.appendChild(el('div', { style: 'font-weight:600;margin-bottom:6px;' }, '导入测速结果'));
         box.appendChild(el('div', { style: 'color:var(--fgColor-muted,#59636e);margin-bottom:8px;' },
             (errMsg ? errMsg + '。' : '') + '双击 1-测速.bat 跑一次测速（命令行：python3 scripts/speedtest.py），' +
-            '再在测速目录里选 speedtest-result.json，或者把内容粘到下面。'));
+            '再打开用户目录的 GitHubDownloadAutoSelector 文件夹选 speedtest-result.json，或者把内容粘到下面。'));
 
         const pick = el('input', { type: 'file', accept: '.json,application/json', style: 'margin:2px 0 8px;font-size:12px;' });
         pick.onchange = () => {
